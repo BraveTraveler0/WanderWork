@@ -112,14 +112,53 @@ function detectTimezone(locationTexts, fullText) {
 // "$115,000 - $165,000", "$120K – $150K", "€60.000 - €80.000", "$25 - $35 per hour"
 const PAY_RE = /([$€£])\s?(\d{1,3}(?:[,.]\d{3})+|\d{2,3}(?:\.\d)?\s?[kK])\s?(?:USD|CAD|EUR|GBP)?\s?(?:-|–|—|to)\s?\1?\s?(\d{1,3}(?:[,.]\d{3})+|\d{2,3}(?:\.\d)?\s?[kK])(?:\s?(?:USD|CAD|EUR|GBP))?(\s?(?:\/|per)\s?(?:year|yr|annum|hour|hr|month))?|([$€£])\s?(\d{2,3}(?:\.\d{1,2})?)\s?(?:-|–|to)\s?\5?\s?(\d{2,3}(?:\.\d{1,2})?)\s?(?:\/|per)\s?(?:hour|hr)/;
 
+// Stored descriptions keep HTML entities ("$149,000 &mdash; $198,000"), which
+// hid the pay range in about 1,800 postings.
+const ENTITIES = { mdash: '—', ndash: '–', nbsp: ' ', amp: '&', dollar: '$', euro: '€', pound: '£', minus: '-' };
+function decodePayEntities(text) {
+  return text
+    .replace(/&(mdash|ndash|nbsp|amp|dollar|euro|pound|minus);/gi, (_, n) => ENTITIES[n.toLowerCase()])
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
+}
+
+// "$144,800.00", "€60.000", "$176000", "$120K". Cents are dropped and
+// dotted thousands become commas, so the page's parser reads the full amount.
+const AMOUNT = String.raw`\d{1,3}(?:[,.]\d{3})+(?:\.\d{2})?|\d{4,6}(?:\.\d{2})?|\d{2,3}(?:\.\d)?\s?[kK]`;
+function cleanAmount(raw) {
+  let a = raw.replace(/\s/g, '');
+  if (/^(?:\d{1,3}(?:[,.]\d{3})+|\d{4,6})\.\d{2}$/.test(a)) a = a.slice(0, -3);
+  if (/^\d{1,3}(?:\.\d{3})+$/.test(a)) a = a.replace(/\./g, ',');
+  if (/^\d{4,6}$/.test(a)) a = Number(a).toLocaleString('en-US');
+  return a;
+}
+const UNIT = String.raw`(?:\/|per|an|a)\s?(?:year|yr|annum|hour|hr|month)|annually|yearly|hourly|monthly`;
+const unitOf = (u) => (!u ? '' : / hour|hr|hourly/i.test(` ${u}`) ? ' / hour' : /month/i.test(u) ? ' / month' : ' / year');
+const RANGE_RE = new RegExp(String.raw`([$€£])\s?(${AMOUNT})\s?(?:USD|CAD|EUR|GBP)?\s?(?:-|–|—|to|and)\s?\1?\s?(${AMOUNT})(?:\s?(?:USD|CAD|EUR|GBP))?(?:\s?(${UNIT}))?`, 'i');
+// One labelled figure: "Base Salary: $176000 annually", "The salary for this
+// position is $140000". The label is required so "$500M Series F" never matches.
+const SINGLE_RE = new RegExp(String.raw`\b(?:salary|compensation|base pay|pay rate|hourly rate|wage|OTE)\b[^$€£.]{0,40}([$€£])\s?(${AMOUNT})(?![\d,.]*\s?(?:[MmBb]\b|million|billion))(?:\s?(?:USD|CAD|EUR|GBP))?(?:\s?(${UNIT}))?`, 'i');
+
 function extractSalaryFromText(fullText) {
-  const m = String(fullText || '').match(PAY_RE);
-  if (!m) return null;
-  if (m[1]) {
-    const unit = m[4] ? ` / ${/hour|hr/i.test(m[4]) ? 'hour' : /month/i.test(m[4]) ? 'month' : 'year'}` : '';
-    return `${m[1]}${m[2].replace(/\s/g, '')} – ${m[1]}${m[3].replace(/\s/g, '')}${unit}`;
+  const text = decodePayEntities(String(fullText || '')).replace(/\s+/g, ' ');
+  const m = text.match(PAY_RE);
+  if (m) {
+    if (m[1]) {
+      const unit = m[4] ? ` / ${/hour|hr/i.test(m[4]) ? 'hour' : /month/i.test(m[4]) ? 'month' : 'year'}` : '';
+      return `${m[1]}${m[2].replace(/\s/g, '')} – ${m[1]}${m[3].replace(/\s/g, '')}${unit}`;
+    }
+    return `${m[5]}${m[6]} – ${m[5]}${m[7]} / hour`;
   }
-  return `${m[5]}${m[6]} – ${m[5]}${m[7]} / hour`;
+  const r = text.match(RANGE_RE);
+  if (r) return `${r[1]}${cleanAmount(r[2])} – ${r[1]}${cleanAmount(r[3])}${unitOf(r[4])}`;
+  const s = text.match(SINGLE_RE);
+  if (s) {
+    const unit = unitOf(s[3]);
+    const n = parseFloat(cleanAmount(s[2]).replace(/,/g, '')) * (/k$/i.test(s[2].trim()) ? 1000 : 1);
+    // Small single figures are hourly rates or noise ("$8 bonus"); keep only a clear rate or a real salary.
+    if (unit === ' / hour' ? n >= 7 : n >= 20000) return `${s[1]}${cleanAmount(s[2])}${unit}`;
+  }
+  return null;
 }
 
 function formatRange(min, max, currency = 'USD', interval = '') {
