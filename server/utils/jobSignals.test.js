@@ -49,6 +49,15 @@ describe('pay', () => {
     expect(extractSalaryFromText('Pay: $25 - $35 per hour')).toBe('$25 – $35 / hour')
     expect(extractSalaryFromText('No numbers here')).toBe(null)
   })
+  it('reads pay written with entities, cents, plain numbers or one labelled figure', () => {
+    expect(extractSalaryFromText('yearly salary is: $149,000 &mdash; $198,000 USD About')).toBe('$149,000 – $198,000')
+    expect(extractSalaryFromText('Vermont: $144,800.00-$162,900.00. Based in')).toBe('$144,800 – $162,900')
+    expect(extractSalaryFromText('pay between $90000 and $120000 per year')).toBe('$90,000 – $120,000 / year')
+    expect(extractSalaryFromText('Compensation: Base Salary: $176000 annually Commission')).toBe('$176,000 / year')
+    expect(extractSalaryFromText('The salary for this position is $140000, plus bonus')).toBe('$140,000')
+    expect(extractSalaryFromText('Over $1B raised (including our $500M Series F)')).toBe(null)
+    expect(extractSalaryFromText('Compensation includes a $500M equity pool')).toBe(null)
+  })
   it('formats structured ranges', () => {
     expect(formatRange(123000, 168000, 'USD', 'per-year-salary')).toBe('$123,000 – $168,000 / year')
     expect(formatRange(50, 70, 'USD', 'per-hour-wage')).toBe('$50 – $70 / hour')

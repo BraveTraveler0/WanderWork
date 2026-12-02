@@ -6,6 +6,7 @@ const router = express.Router()
 const { resolveBlogImage } = require('../config/blogImages')
 
 const { SITE_URL: APP_URL } = require('../utils/siteUrl')
+const { extractSalaryFromText } = require('../utils/jobSignals')
 const BACKEND_URL = process.env.BACKEND_URL || 'https://wanderwork-backend-server.onrender.com'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -289,6 +290,8 @@ function salarySchema(salary) {
   const [min, max] = [Math.min(...amounts), Math.max(...amounts)]
   // A yearly figure this small means the text was not read correctly (for example "60.000").
   if (unitText === 'YEAR' && min < 1000) return null
+  // Nor is one this large: two numbers ran together ("$179,300,152").
+  if (max > 5000000) return null
   const value = min === max
     ? { '@type': 'QuantitativeValue', value: min, unitText }
     : { '@type': 'QuantitativeValue', minValue: min, maxValue: max, unitText }
@@ -352,7 +355,11 @@ function jobPageHtml(job) {
   const title = escapeXml(job.title || 'Job')
   const company = escapeXml(job.company || '')
   const description = escapeXml(job.description_short || '')
-  const salary = job.salary ? escapeXml(job.salary) : null
+  // The stored salary when it reads as a real amount; otherwise the pay range
+  // the full posting states (older imports missed ranges written with HTML
+  // entities, cents or no commas). Junk such as "$8" is not shown.
+  const salaryText = [job.salary, extractSalaryFromText(job.description_full)].find((s) => salarySchema(s)) || null
+  const salary = salaryText ? escapeXml(salaryText) : null
   const employmentType = employmentTypeOf(job)
   const jobType = EMPLOYMENT_LABEL[employmentType]
   const fullDescription = fullDescriptionOf(job)
@@ -372,7 +379,7 @@ function jobPageHtml(job) {
   const canonicalUrl = `${APP_URL}/jobs/${slug}`
   const tags = Array.isArray(job.tags) ? job.tags.slice(0, 8) : []
 
-  const baseSalary = salarySchema(job.salary)
+  const baseSalary = salarySchema(salaryText)
 
   // JobPosting JSON-LD
   const schema = {
@@ -410,7 +417,7 @@ function jobPageHtml(job) {
     ],
   }
 
-  const metaDesc = `Apply for ${job.title} at ${job.company}. ${salary ? `Salary: ${job.salary}. ` : ''}Remote position${datePosted ? ` posted ${datePosted}` : ''}. View full job details and generate a tailored resume and cover letter.`
+  const metaDesc = `Apply for ${job.title} at ${job.company}. ${salaryText ? `Salary: ${salaryText}. ` : ''}Remote position${datePosted ? ` posted ${datePosted}` : ''}. View full job details and generate a tailored resume and cover letter.`
   const tagPills = tags.map(t => `<span class="tag">${escapeXml(String(t))}</span>`).join('')
 
   return `<!DOCTYPE html>
@@ -479,7 +486,7 @@ function jobPageHtml(job) {
 
     <div class="meta-row">
       <span class="meta-pill">Remote</span>
-      ${salary ? `<span class="meta-pill salary">${escapeXml(salary)}</span>` : ''}
+      ${salary ? `<span class="meta-pill salary">${salary}</span>` : ''}
       ${jobType ? `<span class="meta-pill">${escapeXml(jobType)}</span>` : ''}
       ${datePosted ? `<span class="meta-pill">Posted ${datePosted}</span>` : ''}
     </div>
