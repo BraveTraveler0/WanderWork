@@ -2866,7 +2866,7 @@ const ImportData = asyncHandler(async (req, res) => {
 
     const [candidates, jobs, contacts] = await Promise.all([
         Candidates.find().lean(),
-        Jobs.find().lean(),
+        Jobs.find().select("-description_full").lean(),
         Contacts.find().lean(),
     ]);
 

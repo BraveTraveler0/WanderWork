@@ -142,7 +142,8 @@ async function purgeJobs() {
   console.log(`[purge] Total jobs in DB: ${total}`);
 
   // Load all jobs (we need to score them all)
-  const allJobs = await col.find({}).toArray();
+  // description_full (the whole posting, up to 12 KB) isn't needed to score jobs.
+  const allJobs = await col.find({}, { projection: { description_full: 0 } }).toArray();
 
   // Freshest ATS sighting = when the importer last ran. If it hasn't run in
   // 2 days, don't judge any job by last_seen_at (an outage would wipe the feed).

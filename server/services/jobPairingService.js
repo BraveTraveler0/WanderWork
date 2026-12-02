@@ -483,7 +483,7 @@ async function _pairCandidateWithJobs(candidateId, jobs, jobPrecomputedMap, opti
 }
 
 async function pairCandidateJobs(candidateId, options = {}) {
-  const jobs = await getJobsModel().find({}).lean()
+  const jobs = await getJobsModel().find({}).select('-description_full').lean()
   const jobPrecomputedMap = buildJobPrecomputedMap(jobs)
   return _pairCandidateWithJobs(candidateId, jobs, jobPrecomputedMap, options)
 }
@@ -492,7 +492,7 @@ const PAIR_ALL_CONCURRENCY = 8  // candidates processed in parallel; safe since 
 
 async function pairAllCandidates(options = {}) {
   const candidates = await Candidates.find({}).select('_id').lean()
-  const jobs = await getJobsModel().find({}).lean()
+  const jobs = await getJobsModel().find({}).select('-description_full').lean()
 
   // Build job precomputed map once — shared across all candidates
   const jobPrecomputedMap = buildJobPrecomputedMap(jobs)

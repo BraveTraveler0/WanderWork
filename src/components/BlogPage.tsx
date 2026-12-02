@@ -281,7 +281,7 @@ const BlogPage = ({ onBack }: BlogPageProps) => {
     const originalDescription = description?.content
     if (description && activeExcerpt) description.content = activeExcerpt
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')
-    if (canonical) canonical.href = `https://wanderwork.io${PUBLIC_BLOG_PATH}${activeSlug ? `/${activeSlug}` : ''}`
+    if (canonical) canonical.href = `https://www.wanderwork.io${PUBLIC_BLOG_PATH}${activeSlug ? `/${activeSlug}` : ''}`
     return () => {
       if (description && originalDescription !== undefined) description.content = originalDescription
     }

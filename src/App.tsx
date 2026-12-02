@@ -879,7 +879,7 @@ function App() {
       document.head.appendChild(canonicalTag)
     }
     // Unknown paths point at the home page rather than at themselves.
-    canonicalTag.href = `https://wanderwork.io${!isKnownPath || path === '/' ? '/' : path}`
+    canonicalTag.href = `https://www.wanderwork.io${!isKnownPath || path === '/' ? '/' : path}`
   }, [currentPage, showLogin, showSignup, showLandingPage])
 
   useEffect(() => {

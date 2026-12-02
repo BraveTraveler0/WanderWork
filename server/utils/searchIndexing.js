@@ -13,7 +13,7 @@
  */
 
 const https = require('https')
-const APP_URL = 'https://wanderwork.io'
+const { SITE_URL: APP_URL, SITE_HOST } = require('./siteUrl')
 
 // ─── IndexNow ────────────────────────────────────────────────────────────────
 
@@ -22,7 +22,7 @@ async function indexNowNotify(urls) {
   if (!key) return
 
   const body = JSON.stringify({
-    host: 'wanderwork.io',
+    host: SITE_HOST,
     key,
     keyLocation: `${APP_URL}/feeds/indexnow-${key}.txt`,
     urlList: Array.isArray(urls) ? urls : [urls],

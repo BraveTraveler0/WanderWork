@@ -149,7 +149,7 @@ const staticPage = (path, title, bodyHtml) => `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>${title} — Wander/Work</title>
 <meta name="robots" content="index, follow"/>
-<link rel="canonical" href="https://wanderwork.io${path}"/>
+<link rel="canonical" href="https://www.wanderwork.io${path}"/>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:system-ui,-apple-system,sans-serif;background:#f9fafb;color:#333;padding:40px 20px;line-height:1.7}
