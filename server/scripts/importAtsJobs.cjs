@@ -42,6 +42,13 @@ const REMOTE_RE = /remote|worldwide|anywhere|work.?from.?home|\bwfh\b/i;
 // seeds ensure coverage for platforms whose sitemaps are unavailable.
 
 const SEEDS = {
+  // Audit 2026-12-02: removed boards that 404 (Greenhouse udemy, iterable;
+  // Lever kraken, secureframe; Ashby graphite) or answer with zero postings
+  // because the company moved ATS (Greenhouse masterclass, exabeam, orca,
+  // thinkific, melio, pulley, patch; Lever trinet, transcarent, deliverect,
+  // whereby; Ashby polytomic, deel, loom, plus the stale Ashby copies of
+  // vercel, launchdarkly and mercury, which are live on Greenhouse). Boards
+  // that answer but have no remote roles right now are kept.
   // Greenhouse's sitemap 404s (see comment on `lever` below — same underlying
   // issue), so this list was fully revalidated live on 2026-07: of ~277
   // unique seeded companies, only 94 still resolve. Most of the "dead" 66%
@@ -54,15 +61,15 @@ const SEEDS = {
     'okta', 'cloudflare', 'fastly', 'asana', 'coinbase', 'instacart',
     'gitlab', 'dropbox', 'robinhood', 'faire', 'mixpanel',
     'contentful', 'algolia', 'netlify', 'tailscale', 'klaviyo', 'affirm',
-    'betterment', 'calm', 'duolingo', 'coursera', 'udemy', 'masterclass', 'greenhouse',
+    'betterment', 'calm', 'duolingo', 'coursera', 'greenhouse',
     // Fintech / payments
     'adyen', 'gocardless', 'tabapay', 'mercury',
     // Infrastructure / DevOps / security
-    'orca', 'exabeam', 'honeycomb',
+    'honeycomb',
     // Data / AI / ML
     'databricks', 'fivetran', 'labelbox',
     // Product / design / marketing tools
-    'pendo', 'customerio', 'braze', 'iterable', 'hootsuite', 'later',
+    'pendo', 'customerio', 'braze', 'hootsuite', 'later',
     // E-commerce / logistics
     'narvar', 'aftership',
     // Healthcare / biotech
@@ -72,13 +79,13 @@ const SEEDS = {
     // Logistics/ops (moved off Lever)
     'flexport',
     // Education / creator economy
-    'thinkific', 'khanacademy', 'goguardian', 'udacity',
+    'khanacademy', 'goguardian', 'udacity',
     // Climate / sustainability
-    'watershed', 'patch',
+    'watershed',
     // PR, comms & media
     'cision', 'brandwatch', 'voxmedia', 'axios',
     // Finance / accounting / fintech
-    'melio', 'pulley',
+   
     // Moved here from Lever/Ashby (verified live 2026-11)
     'launchdarkly', 'vercel',
     // UK / Europe / worldwide remote (verified live 2026-11: each board had
@@ -95,26 +102,26 @@ const SEEDS = {
   // only source and was fully revalidated live (most of the old list had
   // migrated off Lever entirely and 404'd; only slugs confirmed live below).
   lever: [
-    'secureframe', 'toptal', 'instrument', 'greenlight', 'transcarent',
-    'ro', 'kraken', 'zoox', 'trinet',
+    'toptal', 'instrument', 'greenlight',
+    'ro', 'zoox',
     'lyrahealth', 'includedhealth', 'loadsmart',
     // UK / Europe remote (verified live 2026-11)
-    'spotify', 'whereby', 'jobandtalent', 'farfetch', 'deliverect', 'contentsquare',
+    'spotify', 'jobandtalent', 'farfetch', 'contentsquare',
   ],
   // Also revalidated live 2026-07: of 94 unique seeded companies, only 45
   // still resolve (Anthropic, PlanetScale, and Sourcegraph among the dead —
   // moved to Greenhouse/in-house). Only survivors kept below.
   ashby: [
-    'linear', 'vercel', 'supabase', 'neon', 'hightouch', 'polytomic',
+    'linear', 'supabase', 'neon', 'hightouch',
     'airbyte', 'motherduck', 'weaviate', 'pinecone',
-    'replit', 'graphite', 'posthog',
-    'incident', 'opslevel', 'launchdarkly',
+    'replit', 'posthog',
+    'incident', 'opslevel',
     'merge', 'nango', 'kombo',
     'runway', 'pika', 'krea', 'ideogram', 'resend',
     // Design tools / creative on Ashby
-    'loom', 'miro', 'mural', 'ghost', 'substack',
+    'miro', 'mural', 'ghost', 'substack',
     // Finance / accounting on Ashby
-    'deel', 'sequoia', 'mercury', 'rho', 'found', 'clearco', 'capchase',
+    'sequoia', 'rho', 'found', 'clearco', 'capchase',
     // Online tutoring / language teaching on Ashby
     'preply', 'cambly', 'multiverse', 'babbel', 'brainly', 'brightwheel',
     // Telehealth on Ashby
@@ -229,27 +236,48 @@ const DISCOVER_RES = {
   personio:        /([a-z0-9_-]+)\.jobs\.personio\.(?:de|com)/i,
 };
 
+// Workday boards need three parts to address (tenant, data center, site), so
+// the board key is "tenant|wd5|Site". The locale segment is optional.
+const WORKDAY_URL_RE = /\/\/([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[a-z]{2}\/)?([A-Za-z0-9_-]+)/i;
+function workdayKey(url) {
+  const m = String(url || '').match(WORKDAY_URL_RE);
+  return m ? `${m[1].toLowerCase()}|${m[2].toLowerCase()}|${m[3]}` : null;
+}
+
+function emptySlugSets() {
+  return Object.fromEntries([...Object.keys(DISCOVER_RES), 'workday'].map(a => [a, new Set()]));
+}
+
+// Returns { known, earlyTagged }. Jobs imported from a board we only scan for
+// early-career roles carry discovered_via 'early_career'; those boards must
+// not count as "known", or the next cycle would import every senior role
+// from them too.
 async function discoverSlugsFromDb(col) {
-  const slugs = {
-    greenhouse: new Set(), lever: new Set(), ashby: new Set(), smartrecruiters: new Set(),
-    recruitee: new Set(), breezy: new Set(), personio: new Set(),
-  };
+  const known = emptySlugSets();
+  const earlyTagged = emptySlugSets();
   const jobs = await col.find(
     { $or: [
       { apply_url: { $regex: 'greenhouse\\.io|lever\\.co|ashbyhq\\.com|smartrecruiters\\.com|recruitee\\.com|breezy\\.hr|jobs\\.personio\\.', $options: 'i' } },
       { url:       { $regex: 'greenhouse\\.io|lever\\.co|ashbyhq\\.com|smartrecruiters\\.com|recruitee\\.com|breezy\\.hr|jobs\\.personio\\.', $options: 'i' } },
+      { ats: 'workday' },
     ]},
-    { projection: { apply_url: 1, url: 1 } }
+    { projection: { apply_url: 1, url: 1, ats: 1, ats_slug: 1, discovered_via: 1 } }
   ).toArray();
 
   for (const job of jobs) {
+    const target = job.discovered_via === 'early_career' ? earlyTagged : known;
+    if (job.ats === 'workday') {
+      if (job.ats_slug) target.workday.add(job.ats_slug);
+      continue;
+    }
+    if (job.ats && job.ats_slug && target[job.ats]) { target[job.ats].add(job.ats_slug); continue; }
     const u = String(job.apply_url || job.url || '');
     for (const [ats, re] of Object.entries(DISCOVER_RES)) {
       const m = u.match(re);
-      if (m?.[1]) slugs[ats].add(m[1].toLowerCase());
+      if (m?.[1]) target[ats].add(m[1].toLowerCase());
     }
   }
-  return slugs;
+  return { known, earlyTagged };
 }
 
 // ── Early-career discovery ────────────────────────────────────────────────────
@@ -263,6 +291,11 @@ async function discoverSlugsFromDb(col) {
 // as every other ATS job. Those boards run right after the seeds every cycle
 // instead of waiting for the random rotation, so their early-career roles
 // arrive and get pruned on time.
+//
+// The same lists also name every company hiring interns or new grads in any
+// location (about 1,500 boards, 600 of them on Workday). Since the ATS
+// sitemaps went dark, discovery had shrunk to the ~230 seeds, so those boards
+// join the normal rotation and contribute all of their remote roles.
 const EARLY_CAREER_LISTS = [
   'https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json',
   'https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json',
@@ -275,61 +308,93 @@ const EARLY_CAREER_TITLE_RE = /\b(intern|interns|internship|co-?op|junior|jr\.?|
 // Greenhouse embed links put "embed" where the board slug goes.
 const NOT_A_SLUG = new Set(['embed', 'job_app', 'jobs']);
 
-async function fetchEarlyCareerSlugs() {
-  const out = Object.fromEntries(Object.keys(DISCOVER_RES).map(a => [a, new Set()]));
-  let listings = 0;
+// Company display names for Workday boards, from the lists. Workday's own
+// hiringOrganization is a legal entity ("02 CACI, INC.-FEDERAL").
+const WORKDAY_NAMES = new Map();
+
+// Returns { early, broad }: per-ATS board sets with an active remote
+// intern/new-grad role, and with any active intern/new-grad role at all.
+async function fetchListBoards() {
+  const early = emptySlugSets();
+  const broad = emptySlugSets();
+  let remoteListings = 0;
   for (const listUrl of EARLY_CAREER_LISTS) {
     try {
       const res = await get(listUrl, { timeout: 60000, maxContentLength: 64 * 1024 * 1024 });
       const rows = Array.isArray(res.data) ? res.data : [];
       for (const row of rows) {
         if (!row?.active || row.is_visible === false) continue;
-        if (!(row.locations || []).some(l => /remote/i.test(String(l)))) continue;
+        const isRemote = (row.locations || []).some(l => /remote/i.test(String(l)));
         const u = String(row.url || '');
+        const hits = [];
+        const wd = workdayKey(u);
+        if (wd) {
+          hits.push(['workday', wd]);
+          if (row.company_name && !WORKDAY_NAMES.has(wd)) WORKDAY_NAMES.set(wd, String(row.company_name).trim());
+        }
         for (const [ats, re] of Object.entries(DISCOVER_RES)) {
           const slug = u.match(re)?.[1]?.toLowerCase();
-          if (slug && !NOT_A_SLUG.has(slug)) { out[ats].add(slug); listings++; }
+          if (slug && !NOT_A_SLUG.has(slug)) hits.push([ats, slug]);
+        }
+        for (const [ats, slug] of hits) {
+          broad[ats].add(slug);
+          if (isRemote) { early[ats].add(slug); remoteListings++; }
         }
       }
     } catch (e) {
       console.warn(`[importAtsJobs] early-career list failed (${listUrl.split('/')[4]}): ${e.message}`);
     }
   }
-  const counts = Object.entries(out).filter(([, s]) => s.size).map(([a, s]) => `${a} ${s.size}`).join(', ');
-  console.log(`[importAtsJobs] Early-career boards from ${listings} remote intern/new-grad listings: ${counts || 'none'}`);
-  return out;
+  const fmt = sets => Object.entries(sets).filter(([, s]) => s.size).map(([a, s]) => `${a} ${s.size}`).join(', ') || 'none';
+  console.log(`[importAtsJobs] Early-career boards from ${remoteListings} remote intern/new-grad listings: ${fmt(early)}`);
+  console.log(`[importAtsJobs] Boards hiring interns/new grads anywhere: ${fmt(broad)}`);
+  return { early, broad };
 }
 
-async function discoverAllSlugs(col) {
-  console.log('[importAtsJobs] Discovering slugs from sitemaps + DB...');
-  const [dbSlugs, ghSitemap, leverSitemap, ashbySitemap, early] = await Promise.all([
-    discoverSlugsFromDb(col),
-    fetchSitemapSlugs('greenhouse'),
-    fetchSitemapSlugs('lever'),
-    fetchSitemapSlugs('ashby'),
-    fetchEarlyCareerSlugs(),
-  ]);
+// Greenhouse, Lever and Ashby sitemaps all 404 (rechecked 2026-12-02), so
+// each cycle spent three requests learning nothing. Flip this back on if they
+// return; fetchSitemapSlugs still works against a live sitemap.
+const SITEMAPS_LIVE = false;
 
-  console.log(`[importAtsJobs] Sitemap slugs — Greenhouse: ${ghSitemap.size}, Lever: ${leverSitemap.size}, Ashby: ${ashbySitemap.size}`);
+async function discoverAllSlugs(col) {
+  console.log('[importAtsJobs] Discovering slugs from seeds, DB and early-career lists...');
+  const noSitemap = async () => new Set();
+  const [db, ghSitemap, leverSitemap, ashbySitemap, lists] = await Promise.all([
+    discoverSlugsFromDb(col),
+    SITEMAPS_LIVE ? fetchSitemapSlugs('greenhouse') : noSitemap(),
+    SITEMAPS_LIVE ? fetchSitemapSlugs('lever') : noSitemap(),
+    SITEMAPS_LIVE ? fetchSitemapSlugs('ashby') : noSitemap(),
+    fetchListBoards(),
+  ]);
+  if (SITEMAPS_LIVE) console.log(`[importAtsJobs] Sitemap slugs: Greenhouse ${ghSitemap.size}, Lever ${leverSitemap.size}, Ashby ${ashbySitemap.size}`);
 
   const sitemaps = { greenhouse: ghSitemap, lever: leverSitemap, ashby: ashbySitemap };
-  const earlyOnly = Object.fromEntries(Object.entries(early).map(([ats, set]) => [ats, new Set(
-    [...set].filter(s => !(SEEDS[ats] || []).includes(s) && !dbSlugs[ats]?.has(s) && !sitemaps[ats]?.has(s))
+  const atsNames = [...Object.keys(DISCOVER_RES), 'workday'];
+
+  // Every-cycle early-career boards: remote intern/new-grad on the lists now,
+  // or tagged that way from an earlier cycle (so they still get pruned).
+  const earlyCareer = Object.fromEntries(atsNames.map(a => [a, new Set([...lists.early[a], ...db.earlyTagged[a]])]));
+  const earlyOnly = Object.fromEntries(atsNames.map(a => [a, new Set(
+    [...earlyCareer[a]].filter(s => !(SEEDS[a] || []).includes(s) && !db.known[a].has(s) && !sitemaps[a]?.has(s))
   )]));
 
+  const pool = a => new Set([
+    ...(sitemaps[a] || []), ...(SEEDS[a] || []), ...db.known[a], ...earlyCareer[a], ...lists.broad[a],
+  ]);
   return {
     slugsByAts: {
-      greenhouse:      new Set([...ghSitemap,     ...SEEDS.greenhouse,      ...(dbSlugs.greenhouse || []),      ...early.greenhouse]),
-      lever:           new Set([...leverSitemap,  ...SEEDS.lever,           ...(dbSlugs.lever || []),           ...early.lever]),
-      ashby:           new Set([...ashbySitemap,  ...SEEDS.ashby,           ...(dbSlugs.ashby || []),           ...early.ashby]),
-      smartrecruiters: new Set([...SEEDS.smartrecruiters, ...(dbSlugs.smartrecruiters || []), ...early.smartrecruiters]),
-      recruitee:       new Set([...SEEDS.recruitee, ...(dbSlugs.recruitee || []), ...early.recruitee]),
-      breezy:          new Set([...SEEDS.breezy,    ...(dbSlugs.breezy || []),    ...early.breezy]),
-      personio:        new Set([...SEEDS.personio,  ...(dbSlugs.personio || []),  ...early.personio]),
-      // Seed-only — no sitemap, and job URLs don't embed the slug so DB discovery can't grow it.
+      greenhouse:      pool('greenhouse'),
+      lever:           pool('lever'),
+      ashby:           pool('ashby'),
+      smartrecruiters: pool('smartrecruiters'),
+      recruitee:       pool('recruitee'),
+      breezy:          pool('breezy'),
+      personio:        pool('personio'),
+      workday:         pool('workday'),
+      // Seed-only: no sitemap, and job URLs don't embed the slug so DB discovery can't grow it.
       workable:        new Set(SEEDS.workable),
     },
-    earlyCareer: early,
+    earlyCareer,
     earlyOnly,
   };
 }
@@ -666,6 +731,111 @@ async function fetchPersonio(slug, company) {
   return { jobs, boardSize: blocks.length };
 }
 
+// Workday: every tenant serves the same public JSON API its own careers site
+// uses. The list endpoint has no remote filter, so the search asks for
+// "remote" (a loose text match that also returns on-site roles) and each
+// candidate's detail is checked: remoteType when the tenant sets it, else the
+// location text. Big tenants have thousands of postings, so listing and
+// detail lookups are capped per board.
+//
+// Workday rate-limits by caller across all tenants (429s came back fast when
+// a test hit a dozen boards at once), so boards run two at a time, details
+// two at a time with a short pause, and a 429 waits and retries.
+const WORKDAY_MAX_LIST = 200;    // postings scanned per board (10 pages)
+const WORKDAY_MAX_DETAILS = 40;  // detail lookups per board
+const WORKDAY_DETAIL_CONCURRENCY = 2;
+const WORKDAY_PAUSE_MS = 400;
+
+async function workdayRequest(fn) {
+  for (const wait of [0, 5000, 15000]) {
+    if (wait) await new Promise(r => setTimeout(r, wait));
+    try {
+      return await fn();
+    } catch (err) {
+      if (err.response?.status !== 429) throw err;
+    }
+  }
+  throw new Error('Workday rate limit (429) after retries');
+}
+
+function workdayPostedDate(info) {
+  if (info.startDate && !Number.isNaN(Date.parse(info.startDate))) return new Date(info.startDate);
+  const posted = String(info.postedOn || '');
+  if (/today/i.test(posted)) return new Date();
+  if (/yesterday/i.test(posted)) return new Date(Date.now() - 864e5);
+  const days = posted.match(/(\d+)\+?\s+days?/i);
+  return days ? new Date(Date.now() - Number(days[1]) * 864e5) : new Date();
+}
+
+function workdayIsRemote(info) {
+  const type = String(info.remoteType || '');
+  if (type) return /remote/i.test(type) && !/hybrid|on-?site/i.test(type);
+  return isRemoteText([info.location, ...(info.additionalLocations || [])].filter(Boolean).join(' / '));
+}
+
+async function fetchWorkday(slug, company) {
+  const [tenant, dc, site] = String(slug).split('|');
+  if (!tenant || !dc || !site) return { jobs: [], boardSize: 0 };
+  const host = `https://${tenant}.${dc}.myworkdayjobs.com`;
+  const api = `${host}/wday/cxs/${tenant}/${site}`;
+  const headers = { 'User-Agent': 'WanderWork/1.0 (wanderwork.io)', 'Content-Type': 'application/json', Accept: 'application/json' };
+
+  const postings = [];
+  let total = 0;
+  for (let offset = 0; offset < WORKDAY_MAX_LIST; offset += 20) {
+    const res = await workdayRequest(() => axios.post(`${api}/jobs`, { appliedFacets: {}, limit: 20, offset, searchText: 'remote' }, { timeout: 20000, headers }));
+    // Workday only reports the total on the first page.
+    if (offset === 0) total = Number(res.data?.total) || 0;
+    const page = res.data?.jobPostings || [];
+    postings.push(...page);
+    if (page.length < 20 || postings.length >= total) break;
+    await new Promise(r => setTimeout(r, WORKDAY_PAUSE_MS));
+  }
+
+  // "2 Locations" hides the list, so it needs the detail check too.
+  const candidates = postings.filter(p => p.externalPath
+    && (REMOTE_RE.test(p.locationsText || '') || /^\d+\s+locations$/i.test(String(p.locationsText || '').trim())));
+  const checked = candidates.slice(0, WORKDAY_MAX_DETAILS);
+  const name = WORKDAY_NAMES.get(slug) || (company && !company.includes('|') ? company : null);
+
+  let detailFailures = 0;
+  const jobs = [];
+  for (let i = 0; i < checked.length; i += WORKDAY_DETAIL_CONCURRENCY) {
+    const batch = checked.slice(i, i + WORKDAY_DETAIL_CONCURRENCY);
+    const details = await Promise.all(batch.map(p => workdayRequest(() => axios.get(`${api}${p.externalPath}`, { timeout: 20000, headers }))
+      .then(r => r.data).catch(() => { detailFailures++; return null; })));
+    await new Promise(r => setTimeout(r, WORKDAY_PAUSE_MS));
+    for (const d of details) {
+      const info = d?.jobPostingInfo;
+      if (!info?.title || info.canApply === false || !workdayIsRemote(info)) continue;
+      const url = info.externalUrl || `${host}/${site}/job/${info.jobPostingId}`;
+      const orgName = String(d.hiringOrganization?.name || '').replace(/^\d+\s+/, '').trim();
+      const fullText = stripHtml(info.jobDescription || '');
+      jobs.push(finalizeJob({
+        title: stripHtml(info.title),
+        company: name || orgName || tenant.replace(/\b\w/g, c => c.toUpperCase()),
+        url,
+        apply_url: url,
+        job_type: /part/i.test(info.timeType || '') ? 'Part-time' : 'Full-time',
+        date_posted: workdayPostedDate(info),
+        lang: 'en',
+        source: 'Workday',
+        ats: 'workday',
+        ats_direct: true,
+        tags: [],
+      }, {
+        locationTexts: [info.location, ...(info.additionalLocations || []), info.country?.descriptor].filter(Boolean),
+        fullText,
+      }));
+    }
+  }
+
+  // Only prune when this cycle saw every search result and every detail
+  // loaded; a capped or partial scan can't prove a stored job closed.
+  const complete = postings.length >= total && checked.length === candidates.length && detailFailures === 0;
+  return { jobs, boardSize: complete ? total : 0 };
+}
+
 const ATS_FETCHERS = {
   greenhouse:      { fetch: fetchGreenhouse,      urlFragment: s => `greenhouse.io/${s}` },
   lever:           { fetch: fetchLever,           urlFragment: s => `lever.co/${s}` },
@@ -679,6 +849,7 @@ const ATS_FETCHERS = {
   // an unrelated company's name. fetchWorkable resolves the name from the API
   // response itself, so this fragment is deliberately unmatchable.
   workable:        { fetch: fetchWorkable,        urlFragment: s => `workable.com/__unused__/${s}` },
+  workday:         { fetch: fetchWorkday,         urlFragment: s => `${String(s).split('|')[0]}\\.${String(s).split('|')[1]}\\.myworkdayjobs\\.com` },
 };
 
 // ── Main ──────────────────────────────────────────────────────────────────────
@@ -689,15 +860,22 @@ const ATS_FETCHERS = {
 const PER_CYCLE_CAP = {
   greenhouse:      600,
   lever:           200,
-  ashby:           150,
+  // Raised from 150 when the early-career lists added ~350 Ashby boards
+  // (one cheap request each).
+  ashby:           400,
   smartrecruiters: 80,
   workable:        SEEDS.workable.length,
   recruitee:       200,
   breezy:          200,
   personio:        200,
+  // Up to ~50 paced requests per board, so the ~600 boards rotate 60 at a
+  // time (about 10 minutes per cycle).
+  workday:         60,
 };
 
 const CONCURRENCY = 12; // parallel company fetches per batch
+// Workday throttles across tenants; see fetchWorkday.
+const CONCURRENCY_BY_ATS = { workday: 2 };
 
 // Max AI region lookups per import cycle (shared across all boards). Jobs past
 // the budget are labeled on later cycles; answers are cached per posting.
@@ -766,8 +944,9 @@ async function importAtsJobs() {
     const { fetch, urlFragment } = ATS_FETCHERS[atsName];
 
     // Process in parallel batches
-    for (let i = 0; i < slugs.length; i += CONCURRENCY) {
-      const batch = slugs.slice(i, i + CONCURRENCY);
+    const concurrency = CONCURRENCY_BY_ATS[atsName] || CONCURRENCY;
+    for (let i = 0; i < slugs.length; i += concurrency) {
+      const batch = slugs.slice(i, i + concurrency);
       const batchResults = await Promise.all(batch.map(async slug => {
         try {
           const company = await resolveCompanyName(col, urlFragment(slug), slug);
@@ -779,7 +958,11 @@ async function importAtsJobs() {
           const inEnglish = fetched.filter(j => j.lang === 'en');
           totalNonEnglish += fetched.length - inEnglish.length;
           const english = keepAll ? inEnglish : inEnglish.filter(j => EARLY_CAREER_TITLE_RE.test(j.title || ''));
-          const jobs = english.filter(j => j.url).map(j => ({ ...j, ats_slug: slug, last_seen_at: seenAt }));
+          // discovered_via keeps early-career-only boards from counting as
+          // fully known on the next cycle (see discoverSlugsFromDb).
+          const jobs = english.filter(j => j.url).map(j => ({
+            ...j, ats_slug: slug, last_seen_at: seenAt, discovered_via: keepAll ? 'board' : 'early_career',
+          }));
           if (jobs.length) console.log(`  ${atsName}/${slug}: ${jobs.length} remote of ${boardSize} jobs`);
           try {
             const closed = await pruneClosedJobs(col, atsName, slug, jobs, boardSize);
@@ -807,7 +990,7 @@ async function importAtsJobs() {
       }
 
       // Small pause between batches to avoid rate limiting
-      if (i + CONCURRENCY < slugs.length) await new Promise(r => setTimeout(r, 150));
+      if (i + concurrency < slugs.length) await new Promise(r => setTimeout(r, 150));
     }
   }
 

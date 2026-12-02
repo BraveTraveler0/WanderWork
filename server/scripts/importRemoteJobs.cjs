@@ -319,8 +319,20 @@ const WWR_CATEGORIES = [
   { slug: 'all-other-remote-jobs', tag: 'Other' },
 ]
 
+// The Sales & Marketing feed is ~4.7 MB and sometimes takes over 20s or
+// answers 503, so WWR gets a longer timeout and one retry.
+async function getWwrFeed(slug) {
+  const url = `https://weworkremotely.com/categories/${slug}.rss`
+  try {
+    return await get(url, { timeout: 60000 })
+  } catch (err) {
+    await new Promise(r => setTimeout(r, 5000))
+    return get(url, { timeout: 60000 })
+  }
+}
+
 async function fetchWeWorkRemotely({ slug, tag }) {
-  const res = await get(`https://weworkremotely.com/categories/${slug}.rss`)
+  const res = await getWwrFeed(slug)
   const blocks = [...String(res.data).matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => m[1])
   return blocks.flatMap(block => {
     const rawTitle = decodeRssEntities(extractRssTag(block, 'title'))
@@ -365,26 +377,29 @@ const SOURCES = [
   // paid API agreement.
   // { name: 'Remotive', fetch: () => fetchRemotive() },
 
+  // The Muse is off. Its public API (themuse.com/api/public/jobs) returns 404
+  // for every request as of 2026-12-02, so all of these fed zero jobs. Turn
+  // them back on if the API returns; fetchTheMuse is unchanged.
   // The Muse — covers roles that tech-company ATS boards rarely post.
-  { name: 'TheMuse (PR/Comms)',  fetch: () => fetchTheMuse({ category: 'Media, PR, and Communications' }) },
-  { name: 'TheMuse (Marketing)', fetch: () => fetchTheMuse({ category: 'Advertising and Marketing' }) },
-  { name: 'TheMuse (Customer Service)', fetch: () => fetchTheMuse({ category: 'Customer Service' }) },
-  { name: 'TheMuse (Admin/Assistants)', fetch: () => fetchTheMuse({ category: 'Administration and Office' }) },
-  { name: 'TheMuse (Legal/Paralegal)', fetch: () => fetchTheMuse({ category: 'Legal Services' }) },
-  { name: 'TheMuse (HR/Recruitment)', fetch: () => fetchTheMuse({ category: 'Human Resources and Recruitment' }) },
-  { name: 'TheMuse (Accounting/Finance)', fetch: () => fetchTheMuse({ category: 'Accounting and Finance' }) },
-  { name: 'TheMuse (Sales)', fetch: () => fetchTheMuse({ category: 'Sales' }) },
-  { name: 'TheMuse (Product Management)', fetch: () => fetchTheMuse({ category: 'Product Management' }) },
-  { name: 'TheMuse (Project Management)', fetch: () => fetchTheMuse({ category: 'Project Management' }) },
-  { name: 'TheMuse (Writing/Content)', fetch: () => fetchTheMuse({ category: 'Writing and Editing' }) },
-  { name: 'TheMuse (Data/AI)', fetch: () => fetchTheMuse({ category: 'Data and Analytics' }) },
-  { name: 'TheMuse (Design/UX)', fetch: () => fetchTheMuse({ category: 'Design and UX' }) },
-  { name: 'TheMuse (Operations)', fetch: () => fetchTheMuse({ category: 'Business Operations' }) },
+  // { name: 'TheMuse (PR/Comms)',  fetch: () => fetchTheMuse({ category: 'Media, PR, and Communications' }) },
+  // { name: 'TheMuse (Marketing)', fetch: () => fetchTheMuse({ category: 'Advertising and Marketing' }) },
+  // { name: 'TheMuse (Customer Service)', fetch: () => fetchTheMuse({ category: 'Customer Service' }) },
+  // { name: 'TheMuse (Admin/Assistants)', fetch: () => fetchTheMuse({ category: 'Administration and Office' }) },
+  // { name: 'TheMuse (Legal/Paralegal)', fetch: () => fetchTheMuse({ category: 'Legal Services' }) },
+  // { name: 'TheMuse (HR/Recruitment)', fetch: () => fetchTheMuse({ category: 'Human Resources and Recruitment' }) },
+  // { name: 'TheMuse (Accounting/Finance)', fetch: () => fetchTheMuse({ category: 'Accounting and Finance' }) },
+  // { name: 'TheMuse (Sales)', fetch: () => fetchTheMuse({ category: 'Sales' }) },
+  // { name: 'TheMuse (Product Management)', fetch: () => fetchTheMuse({ category: 'Product Management' }) },
+  // { name: 'TheMuse (Project Management)', fetch: () => fetchTheMuse({ category: 'Project Management' }) },
+  // { name: 'TheMuse (Writing/Content)', fetch: () => fetchTheMuse({ category: 'Writing and Editing' }) },
+  // { name: 'TheMuse (Data/AI)', fetch: () => fetchTheMuse({ category: 'Data and Analytics' }) },
+  // { name: 'TheMuse (Design/UX)', fetch: () => fetchTheMuse({ category: 'Design and UX' }) },
+  // { name: 'TheMuse (Operations)', fetch: () => fetchTheMuse({ category: 'Business Operations' }) },
   // Remote internships are a thin slice even before filtering (~2% of The
   // Muse's own Internship-level postings are remote-eligible), so this one
   // gets paged much deeper than the category fetches above to actually surface
   // that thin slice instead of mostly missing it within the default 3 pages.
-  { name: 'TheMuse (Internships)', fetch: () => fetchTheMuse({ level: 'Internship' }, 10) },
+  // { name: 'TheMuse (Internships)', fetch: () => fetchTheMuse({ level: 'Internship' }, 10) },
   // "Education"/"Healthcare" were tried and dropped — verified live (300+ job
   // sample each) that both categories on The Muse are ~0% remote-eligible;
   // online tutoring and telehealth roles are sourced via ATS company seeds
