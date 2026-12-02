@@ -33,6 +33,11 @@ function jobUpsertPipeline(job, { urlNormalized, jobCode, now = new Date() }) {
   for (const [key, value] of Object.entries(fields)) {
     if (value !== undefined) set[key] = lit(value);
   }
+  // The full posting text backs the public job page (seoRoutes.js), which
+  // otherwise has only the short summary. Stored only for jobs from the
+  // employer's own ATS; aggregator feeds keep just the summary. Capped so one
+  // huge posting can't bloat the collection.
+  if (fields.ats_direct && source) set.description_full = lit(String(source).slice(0, 12000));
   const unchanged = { $eq: ['$desc_hash', hash] };
   Object.assign(set, {
     url_normalized: lit(urlNormalized),

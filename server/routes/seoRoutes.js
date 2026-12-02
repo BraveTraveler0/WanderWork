@@ -5,7 +5,7 @@ const mongoose = require('mongoose')
 const router = express.Router()
 const { resolveBlogImage } = require('../config/blogImages')
 
-const APP_URL = 'https://wanderwork.io'
+const { SITE_URL: APP_URL } = require('../utils/siteUrl')
 const BACKEND_URL = process.env.BACKEND_URL || 'https://wanderwork-backend-server.onrender.com'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -33,7 +33,7 @@ function jobSlug(job) {
 
 // ─── IndexNow key verification file ──────────────────────────────────────────
 // IndexNow requires hosting a key file at a known URL to prove domain ownership.
-// Set INDEXNOW_KEY in .env, then submit https://wanderwork.io/feeds/indexnow-{key}.txt to Bing.
+// Set INDEXNOW_KEY in .env, then submit https://www.wanderwork.io/feeds/indexnow-{key}.txt to Bing.
 
 router.get('/feeds/indexnow-:key.txt', (req, res) => {
   const key = process.env.INDEXNOW_KEY
@@ -148,19 +148,21 @@ ${urls}
 router.get('/sitemaps/jobs-live.xml', async (req, res) => {
   try {
     const col = mongoose.connection.collection('jobseeker.jobs')
-    // No date filter — purgeJobs already removes stale/low-quality jobs.
-    // The sitemap reflects whatever is live in the DB right now.
+    // No date filter: purgeJobs already removes stale/low-quality jobs.
+    // The sitemap reflects whatever is live in the DB right now. Jobs store
+    // date_posted; the old code read datePosted (never set), so every job's
+    // lastmod was "now" on every fetch and Google learned to ignore it.
     const jobs = await col.find(
       {},
-      { projection: { _id: 1, title: 1, company: 1, datePosted: 1 } }
-    ).sort({ datePosted: -1 }).limit(49000).toArray()
+      { projection: { _id: 1, title: 1, company: 1, date_posted: 1, datePosted: 1 } }
+    ).sort({ date_posted: -1 }).limit(49000).toArray()
 
     res.setHeader('Content-Type', 'application/xml; charset=utf-8')
     res.setHeader('Cache-Control', 'public, max-age=1800')
 
     const urls = jobs.map(job => {
       const slug = jobSlug(job)
-      const lastmod = xmlDate(job.datePosted)
+      const lastmod = xmlDate(postedDateOf(job))
       return `  <url>
     <loc>${APP_URL}/jobs/${slug}</loc>
     <lastmod>${lastmod}</lastmod>
@@ -188,15 +190,15 @@ router.get('/feeds/jobs.json', async (req, res) => {
     const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) // match purge window
 
     const jobs = await col.find(
-      { datePosted: { $gte: cutoff } },
+      { date_posted: { $gte: cutoff } },
       {
         projection: {
           _id: 1, title: 1, company: 1, url: 1, salary: 1,
-          jobType: 1, datePosted: 1, description_short: 1,
+          jobType: 1, job_type: 1, date_posted: 1, datePosted: 1, description_short: 1,
           has_recruiter: 1, tags: 1, location: 1,
         },
       }
-    ).sort({ datePosted: -1 }).limit(500).toArray()
+    ).sort({ date_posted: -1 }).limit(500).toArray()
 
     const items = jobs.map(job => ({
       id: String(job._id),
@@ -206,7 +208,7 @@ router.get('/feeds/jobs.json', async (req, res) => {
       applyUrl: job.url,
       salary: job.salary || null,
       employmentType: job.jobType || null,
-      datePosted: job.datePosted ? new Date(job.datePosted).toISOString().split('T')[0] : null,
+      datePosted: postedDateOf(job).toISOString().split("T")[0],
       description: job.description_short || null,
       remote: true,
       location: job.location || null,
@@ -231,13 +233,13 @@ router.get('/feeds/jobs.xml', async (req, res) => {
     const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
 
     const jobs = await col.find(
-      { datePosted: { $gte: cutoff } },
-      { projection: { _id: 1, title: 1, company: 1, url: 1, salary: 1, jobType: 1, datePosted: 1, description_short: 1 } }
-    ).sort({ datePosted: -1 }).limit(500).toArray()
+      { date_posted: { $gte: cutoff } },
+      { projection: { _id: 1, title: 1, company: 1, url: 1, salary: 1, jobType: 1, date_posted: 1, datePosted: 1, description_short: 1 } }
+    ).sort({ date_posted: -1 }).limit(500).toArray()
 
     const items = jobs.map(job => {
       const slug = jobSlug(job)
-      const pubDate = job.datePosted ? new Date(job.datePosted).toUTCString() : new Date().toUTCString()
+      const pubDate = postedDateOf(job).toUTCString()
       return `    <item>
       <title>${escapeXml(job.title)} — ${escapeXml(job.company)}</title>
       <link>${APP_URL}/jobs/${slug}</link>
@@ -294,10 +296,56 @@ function salarySchema(salary) {
 }
 
 function postedDateOf(job) {
-  const given = job.datePosted ? new Date(job.datePosted) : null
+  const raw = job.date_posted || job.datePosted
+  const given = raw ? new Date(raw) : null
   if (given && !Number.isNaN(given.getTime())) return given
   if (job._id && typeof job._id.getTimestamp === 'function') return job._id.getTimestamp()
   return new Date()
+}
+
+// Google's employmentType values. Importers store free text ("Full-time",
+// "Internship", "Contract", "Part-Time"...); everything used to be sent as
+// FULL_TIME or CONTRACTOR, so internships never showed as internships.
+function employmentTypeOf(job) {
+  const t = String(job.job_type || job.jobType || '').toLowerCase()
+  if (/intern|co-?op/.test(t) || /\b(intern|internship|co-?op)\b/i.test(job.title || '')) return 'INTERN'
+  if (/part/.test(t)) return 'PART_TIME'
+  if (/contract|freelance|1099/.test(t)) return 'CONTRACTOR'
+  if (/temp/.test(t)) return 'TEMPORARY'
+  return 'FULL_TIME'
+}
+
+const EMPLOYMENT_LABEL = { INTERN: 'Internship', PART_TIME: 'Part-time', CONTRACTOR: 'Contract', TEMPORARY: 'Temporary', FULL_TIME: 'Full-time' }
+
+// Who can apply, from the regions the importers detect. "Worldwide" is not a
+// country, so it was never valid; jobs with no known country restriction
+// now leave the field out, which Google reads as open to any location.
+const REGION_NAMES = { US: 'United States', UK: 'United Kingdom' }
+const NOT_COUNTRIES = new Set(['Europe', 'EMEA', 'APAC', 'LATAM', 'Americas', 'North America', 'Worldwide', 'Global', 'Anywhere'])
+function applicantLocations(job) {
+  const regions = Array.isArray(job.remote_regions) ? job.remote_regions : []
+  const countries = [...new Set(regions.filter(r => r && !NOT_COUNTRIES.has(r)).map(r => REGION_NAMES[r] || r))]
+  // A region like "Europe" alongside countries means the list is incomplete.
+  if (!countries.length || regions.some(r => NOT_COUNTRIES.has(r))) return null
+  const list = countries.slice(0, 20).map(name => ({ '@type': 'Country', name }))
+  return list.length === 1 ? list[0] : list
+}
+
+// Full posting text, stored for jobs that come straight from the employer's
+// own ATS. Pages used to show only the ~400-character summary (about 140
+// words a page), which is what "Crawled, currently not indexed" usually means.
+function fullDescriptionOf(job) {
+  const text = String(job.description_full || '').trim()
+  return text.length > String(job.description_short || '').length + 200 ? text : ''
+}
+
+// The stored text has its line breaks collapsed, so it is split back into
+// short paragraphs of about three sentences for reading.
+function paragraphsHtml(text) {
+  const sentences = text.match(/[^.!?]+[.!?]+(?:["')\]]+)?|[^.!?]+$/g) || [text]
+  const paras = []
+  for (let i = 0; i < sentences.length; i += 3) paras.push(sentences.slice(i, i + 3).join(' ').trim())
+  return paras.filter(Boolean).map(p => `<p>${escapeXml(p)}</p>`).join('\n')
 }
 
 function jobPageHtml(job) {
@@ -305,13 +353,21 @@ function jobPageHtml(job) {
   const company = escapeXml(job.company || '')
   const description = escapeXml(job.description_short || '')
   const salary = job.salary ? escapeXml(job.salary) : null
-  const jobType = job.jobType || 'FULL_TIME'
+  const employmentType = employmentTypeOf(job)
+  const jobType = EMPLOYMENT_LABEL[employmentType]
+  const fullDescription = fullDescriptionOf(job)
   const applyUrl = job.url || APP_URL
   // Google requires datePosted on every JobPosting. When the source gave no date (or an
   // unreadable one), use the time we added the job, which the ObjectId always carries.
   const posted = postedDateOf(job)
   const datePosted = posted.toISOString().split('T')[0]
-  const validThrough = new Date(posted.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString()
+  // A job stays listed while its board still shows it (purgeJobs removes it a
+  // week after it disappears), so it is valid 30 days past the last time we
+  // saw it. Counting from the posted date marked every live job older than a
+  // month as expired.
+  const lastSeen = new Date(job.last_seen_at || job.updatedAt || posted)
+  const validThrough = new Date(Math.max(lastSeen.getTime(), posted.getTime()) + 30 * 24 * 60 * 60 * 1000).toISOString()
+  const applicantLocationRequirements = applicantLocations(job)
   const slug = jobSlug(job)
   const canonicalUrl = `${APP_URL}/jobs/${slug}`
   const tags = Array.isArray(job.tags) ? job.tags.slice(0, 8) : []
@@ -324,10 +380,10 @@ function jobPageHtml(job) {
     '@type': 'JobPosting',
     '@id': `${canonicalUrl}#job`,
     title: job.title || '',
-    description: job.description_short || '',
+    description: fullDescription ? paragraphsHtml(fullDescription) : (job.description_short || ''),
     datePosted,
     validThrough,
-    employmentType: jobType === 'FULL_TIME' ? 'FULL_TIME' : jobType === 'PART_TIME' ? 'PART_TIME' : 'CONTRACTOR',
+    employmentType,
     hiringOrganization: {
       '@type': 'Organization',
       name: job.company || '',
@@ -339,7 +395,7 @@ function jobPageHtml(job) {
       value: String(job._id),
     },
     jobLocationType: 'TELECOMMUTE',
-    applicantLocationRequirements: { '@type': 'Country', name: 'Worldwide' },
+    ...(applicantLocationRequirements ? { applicantLocationRequirements } : {}),
     url: canonicalUrl,
     directApply: Boolean(job.ats_direct),
     ...(baseSalary ? { baseSalary } : {}),
@@ -393,6 +449,7 @@ function jobPageHtml(job) {
     .salary{background:#e6f4f1;color:#1e5560}
     .section-label{font-size:11px;font-weight:700;color:#306770;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px}
     .description{font-size:14px;color:#4b5563;line-height:1.75}
+    .description p{margin-bottom:12px}
     .tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
     .tag{background:#f9fafb;border:1px solid #e5e7eb;color:#6b7280;font-size:12px;padding:3px 10px;border-radius:6px}
     .cta{display:inline-block;background:linear-gradient(135deg,#112e33 0%,#1e5560 55%,#306770 100%);color:#fff;font-size:15px;font-weight:700;text-decoration:none;padding:14px 32px;border-radius:12px;letter-spacing:.3px}
@@ -423,13 +480,18 @@ function jobPageHtml(job) {
     <div class="meta-row">
       <span class="meta-pill">Remote</span>
       ${salary ? `<span class="meta-pill salary">${escapeXml(salary)}</span>` : ''}
-      ${jobType ? `<span class="meta-pill">${escapeXml(jobType.replace(/_/g, ' '))}</span>` : ''}
+      ${jobType ? `<span class="meta-pill">${escapeXml(jobType)}</span>` : ''}
       ${datePosted ? `<span class="meta-pill">Posted ${datePosted}</span>` : ''}
     </div>
 
     ${description ? `
     <p class="section-label">About the Role</p>
     <div class="description">${description}</div>
+    ` : ''}
+
+    ${fullDescription ? `
+    <p class="section-label" style="margin-top:24px">Full Job Description</p>
+    <div class="description">${paragraphsHtml(fullDescription)}</div>
     ` : ''}
 
     ${tagPills ? `<div class="tags">${tagPills}</div>` : ''}
@@ -474,7 +536,9 @@ router.get('/jobs/:slug', async (req, res) => {
       return res.status(404).send(jobNotFoundHtml())
     }
 
-    if (!job) return res.status(404).send(jobNotFoundHtml())
+    // A well-formed job URL whose job is gone was a real listing that closed:
+    // 410 tells Google it is gone for good, so it drops out faster than a 404.
+    if (!job) return res.status(410).send(jobNotFoundHtml())
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8')
     res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400')

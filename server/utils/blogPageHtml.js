@@ -6,7 +6,7 @@
 
 const { HERO_IMAGE, resolveBlogImage } = require('../config/blogImages')
 
-const APP_URL = 'https://wanderwork.io'
+const { SITE_URL: APP_URL } = require('./siteUrl')
 const BACKEND_URL = process.env.BACKEND_URL || 'https://wanderwork-backend-server.onrender.com'
 const BLOG_PATH = '/blog'
 const BLOG_URL = `${APP_URL}${BLOG_PATH}`

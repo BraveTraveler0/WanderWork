@@ -591,8 +591,8 @@ const StatsPanel = ({ jobId, selectedJob, data, jobs = [], newJobsCount: liveNew
                     const slugify = (s: string) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
                     const backendId = String((selectedJob as any).backendId || (selectedJob as any)._id || '')
                     const shareUrl = backendId
-                      ? `https://wanderwork.io/jobs/${slugify(asText(selectedJob.title))}-at-${slugify(asText(selectedJob.company))}-${backendId}`
-                      : 'https://wanderwork.io'
+                      ? `https://www.wanderwork.io/jobs/${slugify(asText(selectedJob.title))}-at-${slugify(asText(selectedJob.company))}-${backendId}`
+                      : 'https://www.wanderwork.io'
                     const shareTitle = `${asText(selectedJob.title, 'Job')} at ${asText(selectedJob.company, 'this company')}`
                     const isShareOpen = shareMenuOpenId === (selectedJob as any).id
                     return (

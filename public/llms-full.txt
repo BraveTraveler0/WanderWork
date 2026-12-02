@@ -97,7 +97,7 @@ Individual job pages include JobPosting JSON-LD schema with:
 ## Contact and Authority
 
 - Company: Wander/Work
-- Website: https://wanderwork.io
+- Website: https://www.wanderwork.io
 - Support: support@wanderwork.io
 - Privacy: privacy@wanderwork.io
 - Year founded: 2024

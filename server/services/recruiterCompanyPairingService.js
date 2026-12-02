@@ -164,7 +164,7 @@ async function pairRecruitersToCompanies(options = {}) {
     Recruiter.find({ status: 'active', company: { $nin: [null, ''] }, email: { $nin: [null, ''] } })
       .limit(limit)
       .lean(),
-    Jobs.find({ company: { $nin: [null, ''] } }).lean(),
+    Jobs.find({ company: { $nin: [null, ''] } }).select('-description_full').lean(),
   ])
 
   const jobsByCompany = new Map()

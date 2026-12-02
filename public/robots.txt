@@ -74,4 +74,4 @@ Allow: /
 User-agent: anthropic-ai
 Allow: /
 
-Sitemap: https://wanderwork.io/sitemap.xml
+Sitemap: https://www.wanderwork.io/sitemap.xml
