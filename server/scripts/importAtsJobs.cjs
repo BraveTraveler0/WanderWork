@@ -252,27 +252,85 @@ async function discoverSlugsFromDb(col) {
   return slugs;
 }
 
+// ── Early-career discovery ────────────────────────────────────────────────────
+//
+// Intern and entry-level roles were ~2.5% of the pool (2026-12 count: 135 of
+// 5,287), because the boards we rotate through are mostly companies hiring
+// senior remote staff. SimplifyJobs keeps public lists of open internship and
+// new-grad postings. Only the company boards are taken from them (which
+// companies have an open remote intern/new-grad role on an ATS we read); the
+// jobs themselves are still fetched from each company's own board, the same
+// as every other ATS job. Those boards run right after the seeds every cycle
+// instead of waiting for the random rotation, so their early-career roles
+// arrive and get pruned on time.
+const EARLY_CAREER_LISTS = [
+  'https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json',
+  'https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json',
+];
+// Boards found only through these lists (not seeded, not in a sitemap, not
+// already in the DB) keep just their early-career roles, matched on the title.
+// Otherwise a big board like Anthropic's adds hundreds of senior roles for a
+// handful of internships and the mix doesn't move.
+const EARLY_CAREER_TITLE_RE = /\b(intern|interns|internship|co-?op|junior|jr\.?|entry[\s-]?level|apprentice(?:ship)?|trainee|new[\s-]?grad(?:uate)?|recent[\s-]?grad(?:uate)?|university[\s-]?grad(?:uate)?|graduate[\s-]?(?:program|programme|engineer|analyst|scheme)|early[\s-]?career|campus|fellowship|summer\s+20\d\d)\b/i;
+// Greenhouse embed links put "embed" where the board slug goes.
+const NOT_A_SLUG = new Set(['embed', 'job_app', 'jobs']);
+
+async function fetchEarlyCareerSlugs() {
+  const out = Object.fromEntries(Object.keys(DISCOVER_RES).map(a => [a, new Set()]));
+  let listings = 0;
+  for (const listUrl of EARLY_CAREER_LISTS) {
+    try {
+      const res = await get(listUrl, { timeout: 60000, maxContentLength: 64 * 1024 * 1024 });
+      const rows = Array.isArray(res.data) ? res.data : [];
+      for (const row of rows) {
+        if (!row?.active || row.is_visible === false) continue;
+        if (!(row.locations || []).some(l => /remote/i.test(String(l)))) continue;
+        const u = String(row.url || '');
+        for (const [ats, re] of Object.entries(DISCOVER_RES)) {
+          const slug = u.match(re)?.[1]?.toLowerCase();
+          if (slug && !NOT_A_SLUG.has(slug)) { out[ats].add(slug); listings++; }
+        }
+      }
+    } catch (e) {
+      console.warn(`[importAtsJobs] early-career list failed (${listUrl.split('/')[4]}): ${e.message}`);
+    }
+  }
+  const counts = Object.entries(out).filter(([, s]) => s.size).map(([a, s]) => `${a} ${s.size}`).join(', ');
+  console.log(`[importAtsJobs] Early-career boards from ${listings} remote intern/new-grad listings: ${counts || 'none'}`);
+  return out;
+}
+
 async function discoverAllSlugs(col) {
   console.log('[importAtsJobs] Discovering slugs from sitemaps + DB...');
-  const [dbSlugs, ghSitemap, leverSitemap, ashbySitemap] = await Promise.all([
+  const [dbSlugs, ghSitemap, leverSitemap, ashbySitemap, early] = await Promise.all([
     discoverSlugsFromDb(col),
     fetchSitemapSlugs('greenhouse'),
     fetchSitemapSlugs('lever'),
     fetchSitemapSlugs('ashby'),
+    fetchEarlyCareerSlugs(),
   ]);
 
   console.log(`[importAtsJobs] Sitemap slugs — Greenhouse: ${ghSitemap.size}, Lever: ${leverSitemap.size}, Ashby: ${ashbySitemap.size}`);
 
+  const sitemaps = { greenhouse: ghSitemap, lever: leverSitemap, ashby: ashbySitemap };
+  const earlyOnly = Object.fromEntries(Object.entries(early).map(([ats, set]) => [ats, new Set(
+    [...set].filter(s => !(SEEDS[ats] || []).includes(s) && !dbSlugs[ats]?.has(s) && !sitemaps[ats]?.has(s))
+  )]));
+
   return {
-    greenhouse:      new Set([...ghSitemap,     ...SEEDS.greenhouse,      ...(dbSlugs.greenhouse || [])]),
-    lever:           new Set([...leverSitemap,  ...SEEDS.lever,           ...(dbSlugs.lever || [])]),
-    ashby:           new Set([...ashbySitemap,  ...SEEDS.ashby,           ...(dbSlugs.ashby || [])]),
-    smartrecruiters: new Set([...SEEDS.smartrecruiters, ...(dbSlugs.smartrecruiters || [])]),
-    recruitee:       new Set([...SEEDS.recruitee, ...(dbSlugs.recruitee || [])]),
-    breezy:          new Set([...SEEDS.breezy,    ...(dbSlugs.breezy || [])]),
-    personio:        new Set([...SEEDS.personio,  ...(dbSlugs.personio || [])]),
-    // Seed-only — no sitemap, and job URLs don't embed the slug so DB discovery can't grow it.
-    workable:        new Set(SEEDS.workable),
+    slugsByAts: {
+      greenhouse:      new Set([...ghSitemap,     ...SEEDS.greenhouse,      ...(dbSlugs.greenhouse || []),      ...early.greenhouse]),
+      lever:           new Set([...leverSitemap,  ...SEEDS.lever,           ...(dbSlugs.lever || []),           ...early.lever]),
+      ashby:           new Set([...ashbySitemap,  ...SEEDS.ashby,           ...(dbSlugs.ashby || []),           ...early.ashby]),
+      smartrecruiters: new Set([...SEEDS.smartrecruiters, ...(dbSlugs.smartrecruiters || []), ...early.smartrecruiters]),
+      recruitee:       new Set([...SEEDS.recruitee, ...(dbSlugs.recruitee || []), ...early.recruitee]),
+      breezy:          new Set([...SEEDS.breezy,    ...(dbSlugs.breezy || []),    ...early.breezy]),
+      personio:        new Set([...SEEDS.personio,  ...(dbSlugs.personio || []),  ...early.personio]),
+      // Seed-only — no sitemap, and job URLs don't embed the slug so DB discovery can't grow it.
+      workable:        new Set(SEEDS.workable),
+    },
+    earlyCareer: early,
+    earlyOnly,
   };
 }
 
@@ -684,7 +742,7 @@ async function pruneClosedJobs(col, atsName, slug, liveJobs, boardSize) {
 
 async function importAtsJobs() {
   const col = mongoose.connection.collection('jobseeker.jobs');
-  const slugsByAts = await discoverAllSlugs(col);
+  const { slugsByAts, earlyCareer, earlyOnly } = await discoverAllSlugs(col);
 
   let totalNew = 0, totalUpdated = 0, totalErrors = 0, totalNonEnglish = 0;
   const removedJobs = [];
@@ -695,10 +753,13 @@ async function importAtsJobs() {
     const allSlugs = [...slugSet];
     const cap = PER_CYCLE_CAP[atsName] || 200;
 
-    // Seeds always first, then shuffle the rest and fill up to cap
+    // Seeds first, then boards with open remote intern/new-grad roles, then
+    // shuffle the rest and fill up to cap
+    const early = earlyCareer?.[atsName] || new Set();
     const seedSlugs = allSlugs.filter(s => seeds.has(s));
-    const otherSlugs = allSlugs.filter(s => !seeds.has(s)).sort(() => Math.random() - 0.5);
-    const slugs = [...new Set([...seedSlugs, ...otherSlugs])].slice(0, cap);
+    const earlySlugs = allSlugs.filter(s => !seeds.has(s) && early.has(s));
+    const otherSlugs = allSlugs.filter(s => !seeds.has(s) && !early.has(s)).sort(() => Math.random() - 0.5);
+    const slugs = [...new Set([...seedSlugs, ...earlySlugs, ...otherSlugs])].slice(0, cap);
 
     if (!slugs.length) continue;
     console.log(`[importAtsJobs] ${atsName}: ${allSlugs.length} discovered → processing ${slugs.length} this cycle`);
@@ -714,8 +775,10 @@ async function importAtsJobs() {
           // ats_slug ties each job to its board for pruning; last_seen_at marks
           // it as still listed so feeds can leave out jobs no longer seen.
           const { jobs: fetched, boardSize } = await fetch(slug, company);
-          const english = fetched.filter(j => j.lang === 'en');
-          totalNonEnglish += fetched.length - english.length;
+          const keepAll = !earlyOnly?.[atsName]?.has(slug);
+          const inEnglish = fetched.filter(j => j.lang === 'en');
+          totalNonEnglish += fetched.length - inEnglish.length;
+          const english = keepAll ? inEnglish : inEnglish.filter(j => EARLY_CAREER_TITLE_RE.test(j.title || ''));
           const jobs = english.filter(j => j.url).map(j => ({ ...j, ats_slug: slug, last_seen_at: seenAt }));
           if (jobs.length) console.log(`  ${atsName}/${slug}: ${jobs.length} remote of ${boardSize} jobs`);
           try {
