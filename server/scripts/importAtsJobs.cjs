@@ -1007,4 +1007,8 @@ if (require.main === module) {
     .catch(err => { console.error(err); process.exit(1); });
 }
 
-module.exports = { importAtsJobs, _fetchers: ATS_FETCHERS, _seeds: SEEDS };
+module.exports = {
+  importAtsJobs, _fetchers: ATS_FETCHERS, _seeds: SEEDS,
+  // For scripts/auditJobSources.cjs (read-only health check).
+  _fetchListBoards: fetchListBoards, _sitemapConfigs: SITEMAP_CONFIGS, _earlyCareerTitleRe: EARLY_CAREER_TITLE_RE,
+};

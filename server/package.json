@@ -6,6 +6,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node server",
+    "audit:jobs": "node scripts/auditJobSources.cjs",
     "dev": "nodemon server",
     "dev-debug": "nodemon --inspect server.js",
     "delete-users-2023": "node deleteUsers.js",
