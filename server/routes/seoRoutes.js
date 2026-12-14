@@ -153,10 +153,15 @@ router.get('/sitemaps/jobs-live.xml', async (req, res) => {
     // The sitemap reflects whatever is live in the DB right now. Jobs store
     // date_posted; the old code read datePosted (never set), so every job's
     // lastmod was "now" on every fetch and Google learned to ignore it.
-    const jobs = await col.find(
+    // Sort in Node, not in Mongo: a database sort over the whole collection
+    // holds full job documents in memory and fails past Mongo's 32 MB limit
+    // (QueryExceededMemoryLimitNoDiskUseAllowed), which made this sitemap a 500.
+    const jobs = (await col.find(
       {},
       { projection: { _id: 1, title: 1, company: 1, date_posted: 1, datePosted: 1 } }
-    ).sort({ date_posted: -1 }).limit(49000).toArray()
+    ).toArray())
+      .sort((a, b) => postedDateOf(b) - postedDateOf(a))
+      .slice(0, 49000)
 
     res.setHeader('Content-Type', 'application/xml; charset=utf-8')
     res.setHeader('Cache-Control', 'public, max-age=1800')
