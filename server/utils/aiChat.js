@@ -20,6 +20,19 @@ const axios = require('axios')
 const noteAIError = (err, provider) => {
     try { require('./creditAlerts').noteAIError(err, provider) } catch { /* alerts are best effort */ }
 }
+const noteOpenAIResult = (data) => {
+    try {
+        const alerts = require('./creditAlerts')
+        const choice = data?.choices?.[0]
+        const refusal = choice?.message?.refusal
+        if (refusal || choice?.finish_reason === 'content_filter') {
+            console.warn(`[aiChat] OpenAI refused (${refusal || 'content_filter'})`)
+            alerts.noteOpenAIRefusal(refusal || 'content filter')
+        } else {
+            alerts.noteOpenAISuccess()
+        }
+    } catch { /* alerts are best effort */ }
+}
 
 // Backup when OpenAI fails (user-facing calls). Checked against OpenRouter's
 // model list 2026-11: nemotron-3-super-120b-a12b no longer has a :free tier.
@@ -137,7 +150,9 @@ async function chatCompletion(body, { timeout = 30000, backupTimeout = 90000, si
 
     if (process.env.OPENAI_API_KEY && !signal?.aborted) {
         try {
-            return await callOpenAIDirect(body, timeout, signal)
+            const data = await callOpenAIDirect(body, timeout, signal)
+            noteOpenAIResult(data)
+            return data
         } catch (e) {
             lastErr = e
             noteAIError(e, 'openai')
