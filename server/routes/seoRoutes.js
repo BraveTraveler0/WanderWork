@@ -259,7 +259,7 @@ router.get('/feeds/jobs.xml', async (req, res) => {
       const slug = jobSlug(job)
       const pubDate = postedDateOf(job).toUTCString()
       return `    <item>
-      <title>${escapeXml(job.title)} — ${escapeXml(job.company)}</title>
+      <title>${escapeXml(job.title)}: ${escapeXml(job.company)}</title>
       <link>${APP_URL}/jobs/${slug}</link>
       <guid isPermaLink="true">${APP_URL}/jobs/${slug}</guid>
       <pubDate>${pubDate}</pubDate>
@@ -274,7 +274,7 @@ router.get('/feeds/jobs.xml', async (req, res) => {
     res.send(`<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title>WanderWork — Remote Jobs Feed</title>
+    <title>WanderWork: Remote Jobs Feed</title>
     <link>${APP_URL}/remote-jobs</link>
     <description>Fresh remote, work-from-home, and digital nomad-friendly jobs updated every 6 hours.</description>
     <language>en-us</language>
@@ -442,7 +442,7 @@ function jobPageHtml(job) {
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>${title} at ${company} — Remote Job | WanderWork</title>
+  <title>${title} at ${company}: Remote Job | WanderWork</title>
   <meta name="description" content="${escapeXml(metaDesc)}"/>
   <meta name="robots" content="index, follow"/>
   <link rel="canonical" href="${canonicalUrl}"/>
@@ -595,5 +595,151 @@ function jobNotFoundHtml() {
 </body>
 </html>`
 }
+
+// ─── Server-rendered job landing pages ───────────────────────────────────────
+// /remote-jobs, /digital-nomad-jobs and /work-from-home-jobs used to send an
+// empty app shell; Google only saw jobs after running JavaScript, and the pages
+// carried no links to individual jobs. Vercel now rewrites them here: we take
+// the live app shell (so the React app still loads exactly as before), set the
+// page's title, description and canonical, and put a real list of jobs inside
+// #root. React's createRoot replaces that list when the app starts, so people
+// and crawlers get the same content (no cloaking), and people see jobs sooner.
+
+const LANDING_PAGES = {
+  'remote-jobs': {
+    title: 'Remote Jobs: Fresh Remote Job Listings | WanderWork',
+    description: 'Browse fresh remote jobs from companies hiring on Greenhouse, Lever, Ashby, Workday and more. Every listing checked for where you can work from. Updated every 6 hours.',
+    h1: 'Remote jobs',
+    intro: (n) => `${n.toLocaleString('en-US')} live remote jobs from companies hiring now. Each listing is checked for where you are allowed to work from, so you can skip the ones that are not open to you.`,
+    filter: {},
+  },
+  'digital-nomad-jobs': {
+    title: 'Digital Nomad Jobs: Remote Work & Travel-Friendly Roles | WanderWork',
+    description: 'Remote jobs you can do from anywhere in the world. Location-independent roles for digital nomads, checked for worldwide eligibility. Updated every 6 hours.',
+    h1: 'Digital nomad jobs you can do from anywhere',
+    intro: (n) => `${n.toLocaleString('en-US')} remote roles open to people working from anywhere in the world. We check every listing for country and time zone limits, so these are jobs a digital nomad can actually take.`,
+    filter: { remote_scope: 'Worldwide' },
+  },
+  'work-from-home-jobs': {
+    title: 'Work From Home Jobs: Remote Roles | WanderWork',
+    description: 'Work from home jobs open to applicants in the US and Canada, from companies hiring remotely right now. Updated every 6 hours.',
+    h1: 'Work from home jobs',
+    intro: (n) => `${n.toLocaleString('en-US')} work from home jobs open to people in the US and Canada. Full time and part time remote roles, with pay shown when the company shares it.`,
+    filter: { remote_scope: { $in: ['US only', 'US, Canada', 'Canada'] } },
+  },
+}
+const LANDING_LIST_SIZE = 60
+const LANDING_TTL_MS = 10 * 60 * 1000
+const SHELL_TTL_MS = 10 * 60 * 1000
+const landingCache = new Map()
+let shellCache = { html: null, at: 0 }
+
+// The deployed app shell, fetched from the site root (which Vercel serves as the
+// static index.html, never rewritten here, so there is no loop).
+async function appShell() {
+  if (shellCache.html && Date.now() - shellCache.at < SHELL_TTL_MS) return shellCache.html
+  try {
+    const r = await fetch(`${APP_URL}/`, { headers: { 'User-Agent': 'WanderWorkPrerender/1.0' }, signal: AbortSignal.timeout(8000) })
+    const html = await r.text()
+    if (r.ok && html.includes('<div id="root">')) shellCache = { html, at: Date.now() }
+  } catch (err) {
+    console.warn('[SEO] app shell fetch failed:', err.message)
+  }
+  return shellCache.html
+}
+
+const escAttr = (s) => escapeXml(s)
+
+function landingListHtml(key, page, jobs, total) {
+  const items = jobs.map((job) => {
+    const url = `${APP_URL}/jobs/${jobSlug(job)}`
+    const where = job.remote_scope ? `Remote (${escapeXml(job.remote_scope)})` : 'Remote'
+    const posted = postedDateOf(job).toISOString().slice(0, 10)
+    return `<li style="padding:14px 0;border-bottom:1px solid #e5eaeb"><a href="${url}" style="color:#111827;font-weight:700;font-size:16px;text-decoration:none">${escapeXml(job.title)}</a><div style="color:#4b5563;font-size:14px;margin-top:2px">${escapeXml(job.company)} · ${where} · <time datetime="${posted}">${posted}</time></div></li>`
+  }).join('')
+  const others = Object.entries(LANDING_PAGES).filter(([k]) => k !== key)
+    .map(([k, p]) => `<a href="${APP_URL}/${k}" style="color:#306770;font-weight:700;margin-right:16px">${escapeXml(p.h1)}</a>`).join('')
+  return `<main id="prerendered-jobs" style="max-width:860px;margin:0 auto;padding:32px 20px;font-family:Manrope,system-ui,sans-serif;background:#F9FAFB">
+<p style="font-weight:800;letter-spacing:2px;color:#306770;margin:0 0 20px">WANDER/WORK</p>
+<h1 style="font-size:30px;color:#111827;margin:0 0 10px">${escapeXml(page.h1)}</h1>
+<p style="color:#4b5563;font-size:16px;line-height:1.6;margin:0 0 20px">${escapeXml(page.intro(total))}</p>
+<ul style="list-style:none;padding:0;margin:0">${items}</ul>
+<nav style="margin-top:24px;font-size:14px">${others}<a href="${APP_URL}/blog" style="color:#306770;font-weight:700">Remote work blog</a></nav>
+</main>`
+}
+
+function landingJsonLd(key, page, jobs) {
+  return jsonLd({
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: page.h1,
+    url: `${APP_URL}/${key}`,
+    description: page.description,
+    mainEntity: {
+      '@type': 'ItemList',
+      numberOfItems: jobs.length,
+      itemListElement: jobs.map((job, i) => ({ '@type': 'ListItem', position: i + 1, url: `${APP_URL}/jobs/${jobSlug(job)}`, name: `${job.title} at ${job.company}` })),
+    },
+  })
+}
+
+async function renderLanding(key) {
+  const page = LANDING_PAGES[key]
+  const col = mongoose.connection.collection('jobseeker.jobs')
+  const projection = { _id: 1, title: 1, company: 1, remote_scope: 1, date_posted: 1, datePosted: 1 }
+  // Uses the date_posted index; a small sorted page, never a full-collection sort.
+  const [jobs, total] = await Promise.all([
+    col.find({ ...page.filter, title: { $nin: [null, ''] }, company: { $nin: [null, ''] } }, { projection }).sort({ date_posted: -1 }).limit(LANDING_LIST_SIZE).toArray(),
+    Object.keys(page.filter).length ? col.countDocuments(page.filter) : col.estimatedDocumentCount(),
+  ])
+  const canonical = `${APP_URL}/${key}`
+  const list = landingListHtml(key, page, jobs, total)
+  const ld = `<script type="application/ld+json">${landingJsonLd(key, page, jobs)}</script>`
+  const shell = await appShell()
+
+  if (!shell) {
+    // No shell available (site unreachable from here): still serve a complete page.
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>${escapeXml(page.title)}</title><meta name="description" content="${escAttr(page.description)}"/><link rel="canonical" href="${canonical}"/>${ld}</head>
+<body style="margin:0;background:#F9FAFB">${list}<p style="text-align:center;font-family:system-ui"><a href="${APP_URL}/">Open WanderWork</a></p></body></html>`
+  }
+
+  let html = shell
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeXml(page.title)}</title>`)
+    .replace(/<meta name="description" content="[^"]*"\s*\/?>/, `<meta name="description" content="${escAttr(page.description)}" />`)
+    .replace(/<meta property="og:url" content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${canonical}" />`)
+    .replace(/<meta property="og:title" content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${escAttr(page.title)}" />`)
+    .replace(/<link rel="canonical"[^>]*>/g, '')
+    .replace('</head>', `<link rel="canonical" href="${canonical}" />\n${ld}\n</head>`)
+  const rootStart = html.indexOf('<div id="root">')
+  const rootEnd = html.indexOf('<style>@keyframes ww-spin')
+  if (rootStart !== -1 && rootEnd > rootStart) {
+    html = `${html.slice(0, rootStart)}<div id="root">${list}</div>\n    ${html.slice(rootEnd)}`
+  } else {
+    html = html.replace('<div id="root">', `<div id="root">${list}`)
+  }
+  return html
+}
+
+router.get('/seo/landing/:page', async (req, res) => {
+  const key = req.params.page
+  if (!LANDING_PAGES[key]) return res.status(404).send(jobNotFoundHtml())
+  res.setHeader('Content-Type', 'text/html; charset=utf-8')
+  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=3600')
+  const cached = landingCache.get(key)
+  if (cached && Date.now() - cached.at < LANDING_TTL_MS) return res.send(cached.html)
+  try {
+    const html = await renderLanding(key)
+    landingCache.set(key, { html, at: Date.now() })
+    res.send(html)
+  } catch (err) {
+    console.error('[SEO] landing page error:', err.message)
+    if (cached) return res.send(cached.html)
+    // Last resort: the plain app shell, which is what this URL served before.
+    const shell = await appShell()
+    if (shell) return res.send(shell)
+    res.status(503).send(jobNotFoundHtml())
+  }
+})
 
 module.exports = router

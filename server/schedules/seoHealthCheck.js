@@ -85,6 +85,18 @@ async function runSeoHealthCheck() {
     } catch (e) { problems.push(`Job page could not be fetched (${e.message}): ${url}`) }
   }
 
+  // Job landing pages must arrive with real job links in the HTML (server-rendered),
+  // not just the empty app shell.
+  for (const p of ['remote-jobs', 'digital-nomad-jobs', 'work-from-home-jobs']) {
+    try {
+      const r = await get(`${SITE_URL}/${p}`)
+      const links = (String(r.data).match(/href="[^"]*\/jobs\//g) || []).length
+      if (r.status !== 200) problems.push(`/${p} answered ${r.status}.`)
+      else if (links < 10) problems.push(`/${p} has only ${links} job links in its HTML (server rendering may be broken).`)
+      else if (!String(r.data).includes(`rel="canonical" href="${SITE_URL}/${p}"`)) problems.push(`/${p} is missing its canonical tag.`)
+    } catch (e) { problems.push(`/${p} could not be fetched: ${e.message}`) }
+  }
+
   // A closed job must say so, not 200 (soft 404) or 5xx
   try {
     const r = await get(`${SITE_URL}/jobs/health-check-closed-job-000000000000000000000000`)
