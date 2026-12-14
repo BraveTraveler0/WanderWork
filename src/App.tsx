@@ -825,11 +825,11 @@ function App() {
     const path = window.location.pathname
     const isPublicJobPage = path === '/remote-jobs' || path === '/digital-nomad-jobs' || path === '/work-from-home-jobs' || path === '/ai-job-search' || path === '/resume-cover-letter-ai'
     const publicTitle = (() => {
-      if (path === '/digital-nomad-jobs') return 'Digital Nomad Jobs — Remote Work & Travel-Friendly Roles | WanderWork'
-      if (path === '/work-from-home-jobs') return 'Work From Home Jobs — Remote Roles | WanderWork'
-      if (path === '/ai-job-search') return 'AI Job Search — Remote Job Matching | WanderWork'
+      if (path === '/digital-nomad-jobs') return 'Digital Nomad Jobs: Remote Work & Travel-Friendly Roles | WanderWork'
+      if (path === '/work-from-home-jobs') return 'Work From Home Jobs: Remote Roles | WanderWork'
+      if (path === '/ai-job-search') return 'AI Job Search: Remote Job Matching | WanderWork'
       if (path === '/resume-cover-letter-ai') return 'AI Resume Builder & Cover Letter Generator | WanderWork'
-      return 'Remote Jobs — Fresh Remote Job Listings | WanderWork'
+      return 'Remote Jobs: Fresh Remote Job Listings | WanderWork'
     })()
     const PAGE_META: Partial<Record<string, { title: string; noindex?: boolean }>> = {
       dashboard:      { title: 'Dashboard | WanderWork', noindex: !!_token },
@@ -861,10 +861,10 @@ function App() {
       : effectivePage === '__landing__'
       ? { title: 'Remote Jobs and Tailored Applications | WanderWork', noindex: false }
       : effectivePage === '__auth__'
-      ? { title: 'WanderWork — Remote Jobs & AI Job Search', noindex: true }
+      ? { title: 'WanderWork: Remote Jobs & AI Job Search', noindex: true }
       : isPublicJobPage
       ? { title: publicTitle, noindex: false }
-      : (PAGE_META[effectivePage] ?? { title: 'WanderWork — Remote Jobs & AI Job Search', noindex: false })
+      : (PAGE_META[effectivePage] ?? { title: 'WanderWork: Remote Jobs & AI Job Search', noindex: false })
 
     document.title = meta.title
 

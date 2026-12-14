@@ -113,10 +113,24 @@ async function gatherStats() {
     ]),
   ])
 
+  // Engagement (users.lastSeenAt, recorded by the auth middleware since Dec 2026)
+  const db = mongoose.connection.db
+  const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
+  const [totalUsers, activeUsersWeek, activeUsers30d, reengagementSent] = await Promise.all([
+    db.collection('users').countDocuments({}),
+    db.collection('users').countDocuments({ lastSeenAt: { $gte: weekAgo } }),
+    db.collection('users').countDocuments({ lastSeenAt: { $gte: monthAgo } }),
+    db.collection('lifecycle_emails').countDocuments({ status: 'sent', sentAt: { $gte: weekAgo } }),
+  ])
+
   return {
     weekStart: weekAgo,
     weekEnd: now,
     stats: {
+      totalUsers,
+      activeUsersWeek,
+      activeUsers30d,
+      reengagementSent,
       totalCandidates,
       newCandidates,
       candidatesWithResume,

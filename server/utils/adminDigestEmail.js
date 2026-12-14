@@ -6,8 +6,8 @@ const FROM_EMAIL = { name: 'Alice @ Wander/Work', email: process.env.EMAIL_FROM 
 
 function adminDigestEmail({ weekStart, weekEnd, stats }) {
   const fmt = (n) => Number(n ?? 0).toLocaleString()
-  const pct = (n, d) => d ? `${Math.round((n / d) * 100)}%` : '—'
-  const date = (d) => d ? new Date(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '—'
+  const pct = (n, d) => d ? `${Math.round((n / d) * 100)}%` : 'n/a'
+  const date = (d) => d ? new Date(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : 'n/a'
 
   const statCard = (label, value, sub = '') =>
     `<td style="padding:0 6px 12px;width:33.33%;vertical-align:top;">
@@ -30,9 +30,9 @@ function adminDigestEmail({ weekStart, weekEnd, stats }) {
   if (stats.newCandidates === 0) {
     insights.push('Zero new signups this week. Worth a LinkedIn post or a quick referral nudge.')
   } else if (stats.newCandidates < 3) {
-    insights.push(`Only ${stats.newCandidates} new signup${stats.newCandidates === 1 ? '' : 's'} this week — growth is slow. A short social post could help.`)
+    insights.push(`Only ${stats.newCandidates} new signup${stats.newCandidates === 1 ? '' : 's'} this week. Growth is slow. A short social post could help.`)
   } else {
-    insights.push(`${stats.newCandidates} new signups this week — momentum is good.`)
+    insights.push(`${stats.newCandidates} new signups this week. Momentum is good.`)
   }
 
   const pairingRate = stats.totalCandidates > 0
@@ -41,27 +41,31 @@ function adminDigestEmail({ weekStart, weekEnd, stats }) {
   if (pairingRate < 60) {
     insights.push(`Only ${pairingRate}% of candidates have job matches. Check that pairAllCandidates is running after each import.`)
   } else {
-    insights.push(`${pairingRate}% of candidates have job matches — the matching pipeline looks healthy.`)
+    insights.push(`${pairingRate}% of candidates have job matches. The matching pipeline looks healthy.`)
+  }
+
+  if (stats.totalUsers > 0) {
+    insights.push(`${stats.activeUsersWeek} of ${stats.totalUsers} accounts used WanderWork this week (${pct(stats.activeUsersWeek, stats.totalUsers)}).${stats.reengagementSent ? ` ${stats.reengagementSent} welcome-back emails went out.` : ''}`)
   }
 
   if (stats.jobsWithoutDescription > 0) {
-    insights.push(`${stats.jobsWithoutDescription} jobs still need description cleaning — OpenAI cleaning may be behind.`)
+    insights.push(`${stats.jobsWithoutDescription} jobs still need description cleaning. OpenAI cleaning may be behind.`)
   }
 
   if (stats.newJobs < 50) {
     insights.push(`Only ${stats.newJobs} new jobs imported this week. ATS sources or Remotive fallback may need attention.`)
   } else {
-    insights.push(`${stats.newJobs} new jobs imported — the feed is staying fresh.`)
+    insights.push(`${stats.newJobs} new jobs imported. The feed is staying fresh.`)
   }
 
   if (stats.recruiterEmailsSent === 0) {
     insights.push('No recruiter outreach emails sent this week. Candidates may not know the feature exists.')
   } else {
-    insights.push(`${stats.recruiterEmailsSent} recruiter outreach email${stats.recruiterEmailsSent === 1 ? '' : 's'} sent — candidates are using the feature.`)
+    insights.push(`${stats.recruiterEmailsSent} recruiter outreach email${stats.recruiterEmailsSent === 1 ? '' : 's'} sent. Candidates are using the feature.`)
   }
 
   if (stats.materialsGenerated > 0) {
-    insights.push(`${stats.materialsGenerated} resume/cover letter${stats.materialsGenerated === 1 ? '' : 's'} generated — AI tools are being used.`)
+    insights.push(`${stats.materialsGenerated} resume/cover letter${stats.materialsGenerated === 1 ? '' : 's'} generated. AI tools are being used.`)
   }
 
   const insightList = insights.map(text =>
@@ -85,7 +89,7 @@ function adminDigestEmail({ weekStart, weekEnd, stats }) {
     <div style="background:linear-gradient(135deg,#112e33 0%,#1e5560 55%,#306770 100%);border-radius:14px;padding:28px 32px;margin-bottom:32px;">
       <p style="margin:0 0 4px;font-size:11px;font-weight:700;letter-spacing:2px;color:rgba(180,215,220,0.8);text-transform:uppercase;">Founder Digest</p>
       <p style="margin:0 0 2px;font-size:24px;font-weight:800;color:#ffffff;letter-spacing:-0.3px;">Weekly Stats</p>
-      <p style="margin:0;font-size:13px;color:rgba(180,215,220,0.75);">${date(weekStart)} — ${date(weekEnd)}</p>
+      <p style="margin:0;font-size:13px;color:rgba(180,215,220,0.75);">${date(weekStart)} to ${date(weekEnd)}</p>
     </div>
 
     <!-- Growth -->
@@ -95,6 +99,11 @@ function adminDigestEmail({ weekStart, weekEnd, stats }) {
         ${statCard('New Signups', fmt(stats.newCandidates), `${fmt(stats.totalCandidates)} total`)}
         ${statCard('With Resume', fmt(stats.candidatesWithResume), pct(stats.candidatesWithResume, stats.totalCandidates) + ' of all')}
         ${statCard('Paid Plans', fmt(stats.paidCandidates), pct(stats.paidCandidates, stats.totalCandidates) + ' of all')}
+      </tr>
+      <tr>
+        ${statCard('Active This Week', fmt(stats.activeUsersWeek), pct(stats.activeUsersWeek, stats.totalUsers) + ' of accounts')}
+        ${statCard('Active 30 Days', fmt(stats.activeUsers30d), pct(stats.activeUsers30d, stats.totalUsers) + ' of accounts')}
+        ${statCard('Welcome-Back Emails', fmt(stats.reengagementSent), 'sent this week')}
       </tr>
     </table>
 
@@ -122,7 +131,7 @@ function adminDigestEmail({ weekStart, weekEnd, stats }) {
       <tr>
         ${statCard('New Pairings', fmt(stats.newPairings), 'created this week')}
         ${statCard('Users Matched', fmt(stats.candidatesWithPairings), pct(stats.candidatesWithPairings, stats.totalCandidates) + ' of users')}
-        ${statCard('Avg Score', stats.avgMatchScore ? stats.avgMatchScore.toFixed(1) : '—', 'new pairings')}
+        ${statCard('Avg Score', stats.avgMatchScore ? stats.avgMatchScore.toFixed(1) : 'n/a', 'new pairings')}
       </tr>
     </table>
 
@@ -155,7 +164,7 @@ function adminDigestEmail({ weekStart, weekEnd, stats }) {
     </table>
 
     <p style="margin:32px 0 0;font-size:13px;color:#9ca3af;">
-      — The Wander/Work Team
+      The Wander/Work Team
     </p>
   `
 
