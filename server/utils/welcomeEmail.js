@@ -2,6 +2,7 @@ const sgMail = require('@sendgrid/mail');
 
 const FROM_EMAIL = { name: 'Wander/Work', email: process.env.EMAIL_FROM || 'support@wanderwork.io' };
 const APP_URL = 'https://www.wanderwork.io';
+const { track, unsubscribeUrl, listUnsubscribeHeaders } = require('./emailLinks');
 
 async function sendWelcomeEmail({ email, firstName, plan = 'Free' }) {
   const apiKey = process.env.SENDGRID_API_KEY;
@@ -13,9 +14,9 @@ async function sendWelcomeEmail({ email, firstName, plan = 'Free' }) {
   const greeting = name ? `Welcome, ${name}. Let's find your next role.` : `Hey there. Let's find your next role.`;
   const emailSubject = name ? `Welcome To Wander/Work, ${name}. Your Next Role Starts Here.` : `Welcome To Wander/Work. Your Next Role Starts Here.`;
   const planLabel = plan || 'Free';
-  const dashboardLink = APP_URL;
-  const coverLetterLink = `${APP_URL}/?upgrade=1`;
-  const preferencesLink = `${APP_URL}/settings`;
+  const dashboardLink = track(`${APP_URL}/?signin=1`, 'welcome', 'cta');
+  const coverLetterLink = track(`${APP_URL}/?upgrade=1`, 'welcome', 'upgrade');
+  const preferencesLink = unsubscribeUrl(email, 'all');
   const preheader = `Fresh remote roles matched to your skills, every week. Plus AI cover letters and resume tailoring.`;
 
   const html = `<!doctype html>
@@ -180,7 +181,7 @@ async function sendWelcomeEmail({ email, firstName, plan = 'Free' }) {
             <tr>
               <td style="padding:0 24px 32px 24px; font-family:Manrope,Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#6B7280; font-size:12px; line-height:1.6; text-align:left;">
                 You're receiving weekly updates via your <strong>${planLabel}</strong> plan.<br>
-                <a href="${preferencesLink}" target="_blank" style="color:#306770; font-weight:700;">Manage preferences or unsubscribe</a>
+                <a href="${preferencesLink}" target="_blank" style="color:#306770; font-weight:700;">Unsubscribe</a>
               </td>
             </tr>
 
@@ -198,6 +199,8 @@ async function sendWelcomeEmail({ email, firstName, plan = 'Free' }) {
     from: FROM_EMAIL,
     subject: emailSubject,
     html,
+    headers: listUnsubscribeHeaders(email, 'all'),
+    categories: ['welcome'],
   };
 
   try {

@@ -109,7 +109,17 @@ const userSchema = new mongoose.Schema({
         weeklyDigest: {
             type: Boolean,
             default: true
+        },
+        // Welcome-back / tips series (schedules/reengagementJob.js).
+        productEmails: {
+            type: Boolean,
+            default: true
         }
+    },
+    // Last time the signed-in user's app talked to the server (updated at most
+    // hourly by requireAuth/optionalAuth). The honest "is this person active" signal.
+    lastSeenAt: {
+        type: Date
     },
     paymentProvider: {
         type: String,

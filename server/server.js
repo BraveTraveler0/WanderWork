@@ -21,6 +21,7 @@ const { initRemoteJobsImport } = require('./schedules/remoteJobsImport');
 const { initCapitalWatchImport } = require('./schedules/capitalWatchImport');
 const { initCapitalWatchDeadlines } = require('./schedules/capitalWatchDeadlines');
 const { initSeoHealthCheck } = require('./schedules/seoHealthCheck');
+const { initReengagementSchedule } = require('./schedules/reengagementJob');
 
 const app = express();
 const PORT = process.env.PORT || 8000;
@@ -394,6 +395,7 @@ const routes = {
   '/account-deletion': './routes/accountDeletionRoutes',
   '/revenuecat': './routes/revenueCatWebhook',
   '/blog': './routes/blogRoutes',
+  '/email': './routes/emailRoutes',
   '/': './routes/blogPublicRoutes',
 };
 
@@ -467,6 +469,7 @@ const startServer = async () => {
       initCapitalWatchImport(); // weekly grant/funding-opportunity scrape
       initCapitalWatchDeadlines(); // daily deadline check (2 weeks / 1 week / final days)
       initSeoHealthCheck(); // daily sitemap/job page check, emails the owner on problems
+      initReengagementSchedule(); // daily welcome-back email series (utils/reengagementEmail.js)
     }
 
     const server = app.listen(PORT, () => {

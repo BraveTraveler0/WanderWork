@@ -6,6 +6,7 @@ const Candidate = require('../models/JobSeeker/jobSeeker.Candidate');
 const Job = require('../models/JobSeeker/jobSeeker.Job');
 const CandidateJobPairing = require('../models/JobSeeker/jobSeeker.CandidateJobPairing');
 const { jobDigestEmail } = require('../utils/jobDigestEmail');
+const { listUnsubscribeHeaders } = require('../utils/emailLinks');
 
 const SCHEDULE = '0 10 * * 2';
 const SCHEDULE_TIMEZONE = 'America/New_York';
@@ -88,7 +89,12 @@ async function sendWeeklyJobDigest() {
     'firstName email _id'
   ).lean();
 
-  console.log(`[JobDigest] Processing ${candidates.length} candidates.`);
+  // People who turned the weekly email off (Settings or the unsubscribe link).
+  const optedOut = new Set((await mongoose.connection.db.collection('users')
+    .find({ 'notifications.weeklyDigest': false }, { projection: { email: 1 } }).toArray())
+    .map(u => String(u.email || '').toLowerCase()));
+
+  console.log(`[JobDigest] Processing ${candidates.length} candidates (${optedOut.size} opted out).`);
 
   let sent = 0;
   let skipped = 0;
@@ -98,6 +104,7 @@ async function sendWeeklyJobDigest() {
 
   for (const candidate of candidates) {
     if (!candidate.email) continue;
+    if (optedOut.has(candidate.email.toLowerCase())) { skipped++; continue; }
 
     const jobs = await getMatchedJobsForCandidate(candidate._id);
     if (!jobs.length) {
@@ -127,9 +134,9 @@ async function sendWeeklyJobDigest() {
       throw err;
     }
 
-    const template = jobDigestEmail({ firstName: candidate.firstName, jobs });
+    const template = jobDigestEmail({ firstName: candidate.firstName, jobs, email: candidate.email });
     try {
-      await sgMail.send({ to: candidate.email, ...template });
+      await sgMail.send({ to: candidate.email, ...template, headers: listUnsubscribeHeaders(candidate.email, 'digest'), categories: ['weekly_digest'] });
       await deliveries.updateOne(
         { _id: deliveryId },
         { $set: { status: 'sent', sentAt: new Date(), jobIds: jobs.map(job => job._id) } }

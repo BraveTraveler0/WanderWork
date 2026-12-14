@@ -10,6 +10,7 @@ import PrivacyPolicyPage from './components/PrivacyPolicyPage'
 import TermsOfServicePage from './components/TermsOfServicePage'
 import PlansPage from './components/PlansPage'
 import ProfilePage from './components/ProfilePage'
+import FinishSetupCard from './components/FinishSetupCard'
 import MessagesPage, { getUnseenCount } from './components/MessagesPage'
 import ReportBugPage from './components/ReportBugPage'
 import JoinTeamPage from './components/JoinTeamPage'
@@ -785,7 +786,10 @@ function App() {
 
   const [showLogin, setShowLogin] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false
-    return new URLSearchParams(window.location.search).get('login') === 'true'
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('login') === 'true') return true
+    // Email links (?signin=1, ?setup=1) open sign-in only for people who are signed out.
+    return (params.get('signin') === '1' || params.get('setup') === '1') && !getMigratedStorageItem('wanderworkToken', ['wanderHireToken'])
   })
   const [showSignup, setShowSignup] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false
@@ -1857,7 +1861,11 @@ function App() {
 
             {/* Job Feed */}
             <div className="flex-1 md:flex-[1.65] xl:flex-[1.8] min-h-[60vh] md:min-h-0 md:overflow-hidden">
-              <div className={selectedJobId !== null ? 'hidden md:block h-full' : 'block h-full'}>
+              <div className={selectedJobId !== null ? 'hidden md:flex md:flex-col h-full' : 'flex flex-col h-full'}>
+                {_token && !loading && (data?.Candidates?.[0] as any)?._id && (
+                  <FinishSetupCard candidate={data?.Candidates?.[0]} onCandidateUpdate={handleCandidateUpdate} onSaved={refreshPairings} />
+                )}
+                <div className="flex-1 min-h-0">
                 <JobFeed
                   onSelectJob={handleSelectJob}
                   selectedJobId={selectedJobId}
@@ -1874,6 +1882,7 @@ function App() {
                   onRecruiterContactsClick={() => setShowRecruiterNavModal(true)}
                   onBuyCredits={() => setCurrentPage('plans')}
                 />
+                </div>
               </div>
 
               {/* Mobile-only: full-screen job details with back button */}

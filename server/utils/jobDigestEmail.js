@@ -1,7 +1,9 @@
 const FROM_EMAIL = { name: 'Wander/Work', email: process.env.EMAIL_FROM || 'support@wanderwork.io' }
 const APP_URL = 'https://www.wanderwork.io'
+const { track, unsubscribeUrl } = require('./emailLinks')
+const CAMPAIGN = 'weekly_digest'
 
-function jobDigestEmail({ firstName, jobs = [] }) {
+function jobDigestEmail({ firstName, jobs = [], email = '' }) {
   const name = firstName || null
   const greeting = name ? `Hi ${name}, here are your latest job matches.` : `Hey there, here are your latest job matches.`
   const subject = name
@@ -20,9 +22,9 @@ function jobDigestEmail({ firstName, jobs = [] }) {
     const desc = job.description_short || job.shortDescription || ''
     const applyUrl = job.url || job.url_normalized || APP_URL
     const jobMongoId = job._id ? job._id.toString() : ''
-    const coverLetterUrl = jobMongoId
-      ? `${APP_URL}/?coverletter=1&jobId=${jobMongoId}`
-      : `${APP_URL}/?coverletter=1`
+    const coverLetterUrl = track(jobMongoId
+      ? `${APP_URL}/?signin=1&coverletter=1&jobId=${jobMongoId}`
+      : `${APP_URL}/?signin=1&coverletter=1`, CAMPAIGN, 'cover_letter')
 
     return `
       <tr>
@@ -86,7 +88,7 @@ function jobDigestEmail({ firstName, jobs = [] }) {
             <!-- Header -->
             <tr>
               <td style="padding:24px 24px 0 24px; text-align:left;">
-                <a href="${APP_URL}" target="_blank" style="color:#306770; font-family:Manrope,Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:18px; font-weight:800; letter-spacing:2px; text-decoration:none;">WANDER<span style="opacity:0.5;">/</span>WORK</a>
+                <a href="${track(APP_URL, CAMPAIGN, 'logo')}" target="_blank" style="color:#306770; font-family:Manrope,Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:18px; font-weight:800; letter-spacing:2px; text-decoration:none;">WANDER<span style="opacity:0.5;">/</span>WORK</a>
               </td>
             </tr>
 
@@ -108,7 +110,7 @@ function jobDigestEmail({ firstName, jobs = [] }) {
                   <!-- CTA -->
                   <tr>
                     <td align="center" class="px-24" style="padding:8px 24px 28px 24px;">
-                      <a href="${APP_URL}" target="_blank" style="display:inline-block; background-color:#306770; color:#ffffff; font-family:Manrope,Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:15px; font-weight:800; line-height:44px; text-align:center; border-radius:8px; padding:0 32px; border:1px solid #306770; text-decoration:none;">See All New Jobs</a>
+                      <a href="${track(`${APP_URL}/?signin=1`, CAMPAIGN, 'cta')}" target="_blank" style="display:inline-block; background-color:#306770; color:#ffffff; font-family:Manrope,Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:15px; font-weight:800; line-height:44px; text-align:center; border-radius:8px; padding:0 32px; border:1px solid #306770; text-decoration:none;">See All New Jobs</a>
                     </td>
                   </tr>
                 </table>
@@ -132,7 +134,7 @@ function jobDigestEmail({ firstName, jobs = [] }) {
             <tr>
               <td style="padding:0 24px 32px 24px; font-family:Manrope,Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#6B7280; font-size:12px; line-height:1.6; text-align:left;">
                 You're receiving this because you have an account at wanderwork.io.<br>
-                <a href="${APP_URL}/settings" target="_blank" style="color:#306770; font-weight:700;">Manage Preferences Or Unsubscribe</a>
+                ${email ? `<a href="${unsubscribeUrl(email, 'digest')}" target="_blank" style="color:#306770; font-weight:700;">Unsubscribe from weekly matches</a>` : `<a href="${APP_URL}/?signin=1" target="_blank" style="color:#306770; font-weight:700;">Manage email preferences</a>`}
               </td>
             </tr>
 

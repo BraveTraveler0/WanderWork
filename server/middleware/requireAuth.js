@@ -1,6 +1,16 @@
 const { verifyToken } = require('../utils/jwtUtils')
 const User = require('../models/User')
 
+// Records that a signed-in person is using the site or app. At most one write
+// per user per hour, fire-and-forget, so it never slows a request down.
+const SEEN_EVERY_MS = 60 * 60 * 1000
+function touchLastSeen(user) {
+  if (!user?._id) return
+  const last = user.lastSeenAt ? new Date(user.lastSeenAt).getTime() : 0
+  if (Date.now() - last < SEEN_EVERY_MS) return
+  User.collection.updateOne({ _id: user._id }, { $set: { lastSeenAt: new Date() } }).catch(() => {})
+}
+
 async function findTokenUser(decoded) {
   const id = decoded?._id || decoded?.id
   const email = decoded?.email ? String(decoded.email).trim().toLowerCase() : ''
@@ -25,7 +35,7 @@ async function optionalAuth(req, res, next) {
       const decoded = verifyToken(header.slice(7))
       if (decoded) {
         const user = await findTokenUser(decoded)
-        if (user) req.user = { ...decoded, _id: user._id, email: user.email, displayName: user.displayName, isAdmin: !!user.isAdmin, isMod: !!user.isMod }
+        if (user) { req.user = { ...decoded, _id: user._id, email: user.email, displayName: user.displayName, isAdmin: !!user.isAdmin, isMod: !!user.isMod }; touchLastSeen(user) }
         else req.authError = 'user_not_found'
       } else {
         req.authError = 'invalid_token'
@@ -51,6 +61,7 @@ async function requireAuth(req, res, next) {
     if (!user) return res.status(401).json({ message: 'User no longer exists' })
 
     req.user = { ...decoded, _id: user._id, email: user.email, displayName: user.displayName, isAdmin: !!user.isAdmin, isMod: !!user.isMod }
+    touchLastSeen(user)
     next()
   } catch (error) {
     next(error)
