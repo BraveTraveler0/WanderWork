@@ -1,5 +1,5 @@
 const FROM_EMAIL = { name: 'Wander/Work', email: process.env.EMAIL_FROM || 'support@wanderwork.io' }
-const APP_URL = 'https://wanderwork.io'
+const APP_URL = 'https://www.wanderwork.io'
 
 function jobDigestEmail({ firstName, jobs = [] }) {
   const name = firstName || null

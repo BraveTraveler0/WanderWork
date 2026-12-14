@@ -53,7 +53,7 @@ router.get('/signup/verify', async (req, res) => {
         user.verificationToken = null;
         await user.save();
 
-        res.redirect(`https://wanderwork.io`);
+        res.redirect(`https://www.wanderwork.io`);
     } catch (error) {
         console.error(error);
         res.status(500).json({ message: 'Server Error' });
