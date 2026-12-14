@@ -56,7 +56,10 @@ function noteAIError(err, provider) {
   const outOfCredit = provider === 'openai'
     ? /insufficient_quota|billing_hard_limit|billing_not_active|quota/i.test(`${code} ${message}`)
     : status === 402 || /insufficient credits|credit/i.test(message)
-  if (!outOfCredit) return
+  if (!outOfCredit) {
+    if (provider === 'openai') noteOpenAIFailure(err, status, code, message)
+    return
+  }
   const name = provider === 'openai' ? 'OpenAI' : 'OpenRouter'
   const where = provider === 'openai' ? 'https://platform.openai.com/settings/organization/billing' : 'https://openrouter.ai/settings/credits'
   sendAlert(`${provider}_empty`, `${name} is out of credits`, [
@@ -68,9 +71,112 @@ function noteAIError(err, provider) {
   ]).catch(() => {})
 }
 
+// ─── OpenAI access and refusals ──────────────────────────────────────────────
+// Beyond running out of credit, OpenAI can stop working because the key is wrong,
+// revoked or the account is blocked (alert at once), because it is down, timing
+// out or rate limiting us (alert only when it keeps happening, not for one blip),
+// or because it refuses requests on content grounds (alert when several pile up).
+// Each kind emails at most once a day (sendAlert).
+
+const OPENAI_HELP = 'Check the key and account here: https://platform.openai.com/api-keys and https://platform.openai.com/settings/organization/general. Status page: https://status.openai.com'
+const OUTAGE_WINDOW_MS = 10 * 60 * 1000
+const OUTAGE_THRESHOLD = 5
+const REFUSAL_WINDOW_MS = 60 * 60 * 1000
+const REFUSAL_THRESHOLD = 3
+let outageFailures = []
+let refusals = []
+
+const recent = (list, windowMs) => list.filter((t) => Date.now() - t.at < windowMs)
+
+function noteOpenAIFailure(err, status, code, message) {
+  // A caller cancelling its own request (user left the page) is not an OpenAI problem.
+  if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || err?.name === 'AbortError') return
+  const detail = `${status || err?.code || 'no response'} ${code} ${message}`.trim().slice(0, 300)
+
+  // Hard failures: every call will fail until someone fixes it.
+  if (status === 401 || status === 403 || /invalid_api_key|account_deactivated|unsupported_country|organization.*(disabled|deactivated)/i.test(`${code} ${message}`)) {
+    sendAlert('openai_access', 'OpenAI is rejecting WanderWork (API key or account problem)', [
+      `OpenAI refused a request with: ${detail}`,
+      'This usually means the OPENAI_API_KEY on Render is wrong, revoked or expired, or the OpenAI account or project was disabled. Every OpenAI call will fail until it is fixed. Requests fall back to OpenRouter for now, which is slower and lower quality.',
+      OPENAI_HELP,
+    ]).catch(() => {})
+    return
+  }
+  if (status === 404 || /model_not_found|does not exist/i.test(`${code} ${message}`)) {
+    sendAlert('openai_model', 'OpenAI model is unavailable to WanderWork', [
+      `OpenAI says the requested model is not available: ${detail}`,
+      'The model was probably retired or the project lost access to it. Update the model name in the code.',
+    ]).catch(() => {})
+    return
+  }
+
+  // Soft failures: outages, timeouts, rate limits. Only alert when they keep coming.
+  const transient = !status || status === 429 || status >= 500 || /timeout|ECONNRESET|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|socket hang up/i.test(`${err?.code} ${message}`)
+  if (!transient) return
+  outageFailures = recent(outageFailures, OUTAGE_WINDOW_MS)
+  outageFailures.push({ at: Date.now(), detail })
+  if (outageFailures.length >= OUTAGE_THRESHOLD) {
+    const sample = outageFailures.slice(-3).map((f) => f.detail)
+    sendAlert('openai_down', `OpenAI keeps failing for WanderWork (${outageFailures.length} errors in 10 minutes)`, [
+      `OpenAI failed ${outageFailures.length} times in the last 10 minutes with no successful call in between.`,
+      `Latest errors: ${sample.join(' | ')}`,
+      'Rate limit (429) means the account tier is too low for the traffic; timeouts or 5xx usually mean an OpenAI outage. Requests fall back to OpenRouter meanwhile.',
+      OPENAI_HELP,
+    ]).catch(() => {})
+    outageFailures = []
+  }
+}
+
+// aiChat calls this after every successful OpenAI answer: one success means it is not down.
+function noteOpenAISuccess() {
+  outageFailures = []
+}
+
+// aiChat calls this when OpenAI answers but declines the request (refusal or content filter).
+function noteOpenAIRefusal(reason) {
+  refusals = recent(refusals, REFUSAL_WINDOW_MS)
+  refusals.push({ at: Date.now(), detail: String(reason || '').slice(0, 200) })
+  if (refusals.length >= REFUSAL_THRESHOLD) {
+    sendAlert('openai_refusing', `OpenAI is refusing WanderWork requests (${refusals.length} in the last hour)`, [
+      `OpenAI declined ${refusals.length} requests in the last hour (refusal or content filter).`,
+      `Latest: ${refusals.slice(-3).map((r) => r.detail || 'no reason given').join(' | ')}`,
+      'Users asking for resumes or cover letters may be getting empty or fallback answers. Check the server logs on Render for "[aiChat] OpenAI refused" to see which feature is affected.',
+    ]).catch(() => {})
+    refusals = []
+  }
+}
+
+// Daily: a free call (list models) proves the key works even on a quiet day.
+async function checkOpenAIAccess() {
+  if (!process.env.OPENAI_API_KEY) {
+    await sendAlert('openai_missing', 'OpenAI is not configured on the WanderWork server', [
+      'OPENAI_API_KEY is not set on the server, so OpenAI is never used. Resumes, cover letters and recruiter emails run on the OpenRouter backup only.',
+      'Add the key in Render: wanderwork-backend-server > Environment > OPENAI_API_KEY.',
+    ])
+    return false
+  }
+  try {
+    await axios.get('https://api.openai.com/v1/models', {
+      headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` }, timeout: 20000,
+    })
+    return true
+  } catch (err) {
+    const status = err?.response?.status
+    const apiError = err?.response?.data?.error || {}
+    const detail = `${status || err.code || 'no response'} ${apiError.code || ''} ${apiError.message || err.message}`.trim().slice(0, 300)
+    await sendAlert('openai_daily', 'Daily check: OpenAI is not reachable from WanderWork', [
+      `The daily OpenAI check failed: ${detail}`,
+      status === 401 || status === 403 ? 'The API key is wrong, revoked or the account is disabled.' : 'OpenAI may be down, or the server cannot reach it.',
+      OPENAI_HELP,
+    ])
+    return false
+  }
+}
+
 // Daily balance check for the services that report one.
 async function checkCredits() {
   const results = {}
+  results.openaiReachable = await checkOpenAIAccess().catch(() => false)
   if (process.env.OPENROUTER_API_KEY) {
     try {
       const { data } = await axios.get('https://openrouter.ai/api/v1/credits', {
@@ -114,4 +220,4 @@ async function checkCredits() {
   return results
 }
 
-module.exports = { checkCredits, noteAIError, sendAlert }
+module.exports = { checkCredits, checkOpenAIAccess, noteAIError, noteOpenAISuccess, noteOpenAIRefusal, sendAlert }

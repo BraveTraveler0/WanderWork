@@ -19,7 +19,7 @@
 const cron = require('node-cron')
 const axios = require('axios')
 const { SITE_URL } = require('../utils/siteUrl')
-const { sendAlert } = require('../utils/creditAlerts')
+const { sendAlert, checkOpenAIAccess } = require('../utils/creditAlerts')
 
 // Daily 9am EST = 14:00 UTC
 const SCHEDULE = '0 14 * * *'
@@ -113,6 +113,8 @@ async function runSeoHealthCheck() {
 
 function initSeoHealthCheck() {
   cron.schedule(SCHEDULE, () => { runSeoHealthCheck().catch((e) => console.error('[seo-health] run failed:', e.message)) }, { timezone: 'UTC' })
+  // Second daily OpenAI key check, independent of the Capital Watch job (alerts dedupe per day).
+  cron.schedule(SCHEDULE, () => { checkOpenAIAccess().catch((e) => console.error('[openai-check] run failed:', e.message)) }, { timezone: 'UTC' })
   console.log('[seo-health] Daily SEO health check scheduled (14:00 UTC)')
 }
 
