@@ -1,7 +1,7 @@
 const sgMail = require('@sendgrid/mail');
 
 const FROM_EMAIL = { name: 'Wander/Work', email: process.env.EMAIL_FROM || 'support@wanderwork.io' };
-const APP_URL = 'https://wanderwork.io';
+const APP_URL = 'https://www.wanderwork.io';
 
 async function sendWelcomeEmail({ email, firstName, plan = 'Free' }) {
   const apiKey = process.env.SENDGRID_API_KEY;

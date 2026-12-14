@@ -411,7 +411,7 @@ const createNewUser = asyncHandler(async (req, res) => {
         [process.env.PUBLIC_SERVER_URL, process.env.SERVER_URL],
         'https://wanderwork-backend-server.onrender.com'
     );
-    const appUrl = safePublicUrl(process.env.APP_URL, 'https://wanderwork.io');
+    const appUrl = safePublicUrl(process.env.APP_URL, 'https://www.wanderwork.io');
     const verificationLink = `${publicServerUrl}/auth/signup/verify?email=${encodeURIComponent(normalizedEmail)}&token=${verificationToken}`;
     const plainDisplayName = safeFirstName || normalizedEmail.split('@')[0] || 'there';
     const escapedDisplayName = escapeHtml(plainDisplayName);
@@ -524,7 +524,7 @@ const forgotPassword = asyncHandler(async (req, res) => {
             const resetToken = jwtUtils.generateToken(user, '1h', true);
 
             // Include this token in the recovery email
-            const appUrl = safePublicUrl(process.env.APP_URL, 'https://wanderwork.io');
+            const appUrl = safePublicUrl(process.env.APP_URL, 'https://www.wanderwork.io');
             const resetLink = `${appUrl}/reset-password?token=${resetToken}`;
             const displayName = user.displayName || user.email.split('@')[0];
             const emailMessage = {
@@ -551,7 +551,7 @@ const forgotPassword = asyncHandler(async (req, res) => {
           <p style="color:#9CA3AF;font-size:13px;line-height:1.6;margin:0">If you didn't request this, you can safely ignore this email — your password won't change.<br><br>If the button above doesn't work, copy this link into your browser:<br><a href="${resetLink}" style="color:#306770;word-break:break-all">${resetLink}</a></p>
         </td></tr>
         <tr><td style="background:#F9FAFB;padding:20px 40px;text-align:center">
-          <p style="margin:0;color:#9CA3AF;font-size:12px">© 2026 Wander/Work, Inc. · <a href="https://wanderwork.io/privacy" style="color:#9CA3AF">Privacy</a> · <a href="https://wanderwork.io/terms" style="color:#9CA3AF">Terms</a></p>
+          <p style="margin:0;color:#9CA3AF;font-size:12px">© 2026 Wander/Work, Inc. · <a href="https://www.wanderwork.io/privacy" style="color:#9CA3AF">Privacy</a> · <a href="https://www.wanderwork.io/terms" style="color:#9CA3AF">Terms</a></p>
         </td></tr>
       </table>
     </td></tr>

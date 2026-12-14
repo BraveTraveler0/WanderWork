@@ -20,6 +20,7 @@ const { initAdminWeeklyDigest } = require('./schedules/adminWeeklyDigest');
 const { initRemoteJobsImport } = require('./schedules/remoteJobsImport');
 const { initCapitalWatchImport } = require('./schedules/capitalWatchImport');
 const { initCapitalWatchDeadlines } = require('./schedules/capitalWatchDeadlines');
+const { initSeoHealthCheck } = require('./schedules/seoHealthCheck');
 
 const app = express();
 const PORT = process.env.PORT || 8000;
@@ -304,7 +305,7 @@ app.get('/about', (req, res) => {
 <ul>
 <li>General: <a href="mailto:support@wanderwork.io">support@wanderwork.io</a></li>
 <li>Privacy: <a href="mailto:privacy@wanderwork.io">privacy@wanderwork.io</a></li>
-<li>Website: <a href="https://wanderwork.io">wanderwork.io</a></li>
+<li>Website: <a href="https://www.wanderwork.io">wanderwork.io</a></li>
 </ul>
 `));
 });
@@ -431,7 +432,7 @@ app.use((req, res) => {
 <div class="box">
   <h1>WANDER/WORK</h1>
   <p>The page you requested was not found. Browse our latest remote jobs below.</p>
-  <a href="${process.env.APP_URL || 'https://wanderwork.io'}">Browse Remote Jobs</a>
+  <a href="${process.env.APP_URL || 'https://www.wanderwork.io'}">Browse Remote Jobs</a>
 </div>
 </body>
 </html>`);
@@ -465,6 +466,7 @@ const startServer = async () => {
       initRemoteJobsImport();
       initCapitalWatchImport(); // weekly grant/funding-opportunity scrape
       initCapitalWatchDeadlines(); // daily deadline check (2 weeks / 1 week / final days)
+      initSeoHealthCheck(); // daily sitemap/job page check, emails the owner on problems
     }
 
     const server = app.listen(PORT, () => {

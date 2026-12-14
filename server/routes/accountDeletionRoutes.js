@@ -118,7 +118,7 @@ router.post('/request', express.json(), async (req, res) => {
           <p style="color:#9CA3AF;font-size:13px;line-height:1.6;margin:0">If you didn't request this, ignore this email — your account is safe and nothing will happen.<br><br>If the button above doesn't work, copy this link into your browser:<br><a href="${confirmLink}" style="color:#306770;word-break:break-all">${confirmLink}</a></p>
         </td></tr>
         <tr><td style="background:#F9FAFB;padding:20px 40px;text-align:center">
-          <p style="margin:0;color:#9CA3AF;font-size:12px">© 2026 Wander/Work, Inc. · <a href="https://wanderwork.io/privacy" style="color:#9CA3AF">Privacy</a> · <a href="https://wanderwork.io/terms" style="color:#9CA3AF">Terms</a></p>
+          <p style="margin:0;color:#9CA3AF;font-size:12px">© 2026 Wander/Work, Inc. · <a href="https://www.wanderwork.io/privacy" style="color:#9CA3AF">Privacy</a> · <a href="https://www.wanderwork.io/terms" style="color:#9CA3AF">Terms</a></p>
         </td></tr>
       </table>
     </td></tr>

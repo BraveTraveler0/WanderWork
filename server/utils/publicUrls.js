@@ -16,7 +16,10 @@ function safePublicUrl(values, fallback) {
 }
 
 function getPublicAppUrl() {
-  return safePublicUrl(process.env.APP_URL, 'https://wanderwork.io');
+  // The site lives on www; the bare domain only redirects there. Upgrade a bare
+  // APP_URL so emails and links never send people (or Google) through a redirect.
+  return safePublicUrl(process.env.APP_URL, 'https://www.wanderwork.io')
+    .replace(/^https?:\/\/wanderwork\.io(?=\/|$)/i, 'https://www.wanderwork.io');
 }
 
 function getPublicServerUrl() {

@@ -488,7 +488,7 @@ export default function LandingPageAnimated() {
 
   const handleSignUp = () => window.scrollTo({ top: 0, behavior: 'smooth' });
   const handleLogin = () => {
-    const productionLoginUrl = 'https://wanderwork.io/?login=true';
+    const productionLoginUrl = 'https://www.wanderwork.io/?login=true';
     const configuredLoginUrl = String(import.meta.env.VITE_DASHBOARD_LOGIN_URL || '').trim();
     const { protocol, hostname, port } = window.location;
     const isLocalLanding = hostname === 'localhost' || hostname === '127.0.0.1';

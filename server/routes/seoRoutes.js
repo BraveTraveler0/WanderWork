@@ -146,6 +146,11 @@ ${urls}
 
 // ─── Live jobs sitemap ────────────────────────────────────────────────────────
 
+// Last good jobs sitemap. If a later query fails (database blip, cold start,
+// a limit like the Dec 2026 sort-memory error), Google still gets the full
+// list, not an empty 500, and the daily SEO health check emails the owner.
+let lastGoodJobsSitemap = null
+
 router.get('/sitemaps/jobs-live.xml', async (req, res) => {
   try {
     const col = mongoose.connection.collection('jobseeker.jobs')
@@ -177,13 +182,20 @@ router.get('/sitemaps/jobs-live.xml', async (req, res) => {
   </url>`
     }).join('\n')
 
-    res.send(`<?xml version="1.0" encoding="UTF-8"?>
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 ${urls}
-</urlset>`)
+</urlset>`
+    if (jobs.length) lastGoodJobsSitemap = xml
+    res.send(xml)
   } catch (err) {
     console.error('[SEO] jobs sitemap error:', err.message)
+    if (lastGoodJobsSitemap) {
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8')
+      res.setHeader('Cache-Control', 'public, max-age=300')
+      return res.send(lastGoodJobsSitemap)
+    }
     res.status(500).send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>')
   }
 })
