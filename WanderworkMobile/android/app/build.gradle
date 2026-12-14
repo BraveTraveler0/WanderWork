@@ -1,5 +1,20 @@
 apply plugin: 'com.android.application'
 
+// Release signing (Google Play upload key). Read from android/keystore.properties
+// on a developer machine (never committed, see RELEASING.md), or from the
+// environment on a CI build (Codemagic): CM_KEYSTORE_PATH, CM_KEYSTORE_PASSWORD,
+// CM_KEY_ALIAS, CM_KEY_PASSWORD. With neither, release builds are unsigned.
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('keystore.properties')
+if (keystorePropsFile.exists()) keystorePropsFile.withInputStream { keystoreProps.load(it) }
+def signingValue = { String prop, String env -> keystoreProps.getProperty(prop) ?: System.getenv(env) }
+def releaseStoreFile = signingValue('storeFile', 'CM_KEYSTORE_PATH')
+
+// Version: raise versionCode by one for every Play upload. Override per build
+// with -PversionCode=12 -PversionName=1.0.3 (or BUILD_NUMBER on CI).
+def appVersionCode = (project.findProperty('versionCode') ?: System.getenv('BUILD_NUMBER') ?: '1') as Integer
+def appVersionName = (project.findProperty('versionName') ?: '1.0.0') as String
+
 android {
     namespace "io.wanderwork.app"
     compileSdk rootProject.ext.compileSdkVersion
@@ -7,17 +22,29 @@ android {
         applicationId "io.wanderwork.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+            // late-night-focus.gif (12 MB) is not used by the app (it plays the .mp4); keep it out of the download.
+            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!late-night-focus.gif'
+        }
+    }
+    signingConfigs {
+        release {
+            if (releaseStoreFile) {
+                storeFile rootProject.file(releaseStoreFile)
+                storePassword signingValue('storePassword', 'CM_KEYSTORE_PASSWORD')
+                keyAlias signingValue('keyAlias', 'CM_KEY_ALIAS')
+                keyPassword signingValue('keyPassword', 'CM_KEY_PASSWORD')
+            }
         }
     }
     buildTypes {
         release {
+            if (releaseStoreFile) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

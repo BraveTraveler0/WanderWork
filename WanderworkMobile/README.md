@@ -144,10 +144,10 @@ Until the API keys exist, `configureIAP()` in `src/native.ts` no-ops and
 purchase attempts fail with "isn't set up in RevenueCat yet" rather than
 crashing.
 
-**Android build note:** the RevenueCat plugin's `android/build.gradle`
-pins `kotlin-gradle-plugin:1.8.20`, which doesn't recognize JVM target 21.
-Build with a JDK 17 `JAVA_HOME` (not Android Studio's bundled JBR, which is
-JDK 21) or the Kotlin compile step fails with "Unknown Kotlin JVM target: 21".
+**Android build note:** the RevenueCat plugin pins Kotlin 1.8.20, which does
+not know JVM target 21. `android/build.gradle` now compiles every module for
+Java 17, so Android Studio's bundled JDK 21 works as is. Release steps for
+Google Play are in `RELEASING-ANDROID.md`.
 
 ## Sign in with Apple — setup required
 

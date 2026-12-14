@@ -24,6 +24,24 @@ allprojects {
     }
 }
 
+// Build with any JDK 17+ (including Android Studio's bundled JDK 21): plugins
+// that pin an old Kotlin (RevenueCat pins 1.8.20, which does not know JVM target
+// 21) would otherwise fail with "Unknown Kotlin JVM target: 21". Compile every
+// module for Java 17, which is what Capacitor 6 itself targets.
+subprojects {
+    afterEvaluate { p ->
+        if (p.extensions.findByName('android') != null) {
+            p.android.compileOptions {
+                sourceCompatibility JavaVersion.VERSION_17
+                targetCompatibility JavaVersion.VERSION_17
+            }
+        }
+        p.tasks.matching { it.class.name.contains('KotlinCompile') }.configureEach {
+            kotlinOptions { jvmTarget = '17' }
+        }
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }

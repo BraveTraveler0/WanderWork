@@ -15,10 +15,9 @@ export async function initNativeApp(): Promise<void> {
   if (!isNative) return
 
   try {
-    await StatusBar.setStyle({ style: Style.Light })
-    if (getNativePlatform() === 'android') {
-      await StatusBar.setBackgroundColor({ color: '#F9FAFB' })
-    }
+    // Android: MainActivity draws edge to edge and pads the WebView itself
+    // (dark icons on the app background); only iOS needs the style call.
+    if (getNativePlatform() === 'ios') await StatusBar.setStyle({ style: Style.Light })
   } catch {
     // status bar plugin unavailable on this platform/build
   }
