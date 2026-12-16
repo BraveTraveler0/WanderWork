@@ -120,7 +120,7 @@ const transformTallyData = (tallyPayload) => {
     resume_text: raw.resume_text || '',
     status: 'active',
     paidUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-    tokenBalance: 100,
+    tokenBalance: 20,
     tokensUsed: 0,
     creditsBalance: 30,
     creditsUsed: 0,
@@ -183,8 +183,10 @@ const handleTallySubmission = asyncHandler(async (req, res) => {
       console.log('✓ Updating existing candidate:', candidateData.email);
       candidate = await Candidates.findOneAndUpdate(
         { email: candidateData.email },
-        { 
-          ...candidateData,
+        {
+          // Keep credits, plan, and recruiter contacts: a repeat form submission
+          // must not reset what the candidate has bought or spent.
+          ...(({ tokenBalance, tokensUsed, creditsBalance, creditsUsed, plan, recruiterContactsLeft, recruiterContactsUpdatedAt, paidUntil, ...rest }) => rest)(candidateData),
           updatedAt: new Date().toISOString(),
         },
         { new: true, runValidators: false }
