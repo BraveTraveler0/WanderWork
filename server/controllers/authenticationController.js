@@ -366,6 +366,12 @@ const createNewUser = asyncHandler(async (req, res) => {
     await user.save();
 
     const existingCandidate = await Candidates.findOne({ email: normalizedEmail });
+    // Signing up again must never reset a candidate's credits, plan, or recruiter
+    // contacts: those fields are only set when the profile is first created.
+    const withoutBalanceFields = (payload) => {
+      const { tokenBalance, tokensUsed, creditsBalance, creditsUsed, plan, recruiterContactsLeft, recruiterContactsUpdatedAt, paidUntil, ...rest } = payload;
+      return rest;
+    };
     const candidatePayload = {
       firstName: safeFirstName,
       lastName: safeLastName,
@@ -389,7 +395,7 @@ const createNewUser = asyncHandler(async (req, res) => {
       recruiterContactsUpdatedAt: new Date(),
     };
     const candidate = existingCandidate
-      ? await Candidates.findOneAndUpdate({ email: normalizedEmail }, { $set: candidatePayload }, { new: true })
+      ? await Candidates.findOneAndUpdate({ email: normalizedEmail }, { $set: withoutBalanceFields(candidatePayload) }, { new: true })
       : await Candidates.create(candidatePayload);
 
     if (!user) {
