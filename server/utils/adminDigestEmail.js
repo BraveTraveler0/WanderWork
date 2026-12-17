@@ -27,12 +27,15 @@ function adminDigestEmail({ weekStart, weekEnd, stats }) {
   // Auto-insights
   const insights = []
 
-  if (stats.newCandidates === 0) {
+  // Sign-ups are real accounts (users), not candidate records: the candidate
+  // collection also holds the pool synced from Airtable.
+  const newSignups = stats.newUsers ?? 0
+  if (newSignups === 0) {
     insights.push('Zero new signups this week. Worth a LinkedIn post or a quick referral nudge.')
-  } else if (stats.newCandidates < 3) {
-    insights.push(`Only ${stats.newCandidates} new signup${stats.newCandidates === 1 ? '' : 's'} this week. Growth is slow. A short social post could help.`)
+  } else if (newSignups < 3) {
+    insights.push(`Only ${newSignups} new signup${newSignups === 1 ? '' : 's'} this week. Growth is slow. A short social post could help.`)
   } else {
-    insights.push(`${stats.newCandidates} new signups this week. Momentum is good.`)
+    insights.push(`${newSignups} new signups this week. Momentum is good.`)
   }
 
   const pairingRate = stats.totalCandidates > 0
@@ -96,9 +99,9 @@ function adminDigestEmail({ weekStart, weekEnd, stats }) {
     ${sectionLabel('Growth', 'New users and account activity this week')}
     <table cellpadding="0" cellspacing="0" width="100%">
       <tr>
-        ${statCard('New Signups', fmt(stats.newCandidates), `${fmt(stats.totalCandidates)} total`)}
-        ${statCard('With Resume', fmt(stats.candidatesWithResume), pct(stats.candidatesWithResume, stats.totalCandidates) + ' of all')}
-        ${statCard('Paid Plans', fmt(stats.paidCandidates), pct(stats.paidCandidates, stats.totalCandidates) + ' of all')}
+        ${statCard('New Signups', fmt(stats.newUsers ?? 0), `${fmt(stats.totalUsers)} accounts total`)}
+        ${statCard('With Resume', fmt(stats.candidatesWithResume), pct(stats.candidatesWithResume, stats.totalCandidates) + ' of candidate records')}
+        ${statCard('Paid Plans', fmt(stats.paidCandidates), pct(stats.paidCandidates, stats.totalCandidates) + ' of candidate records')}
       </tr>
       <tr>
         ${statCard('Active This Week', fmt(stats.activeUsersWeek), pct(stats.activeUsersWeek, stats.totalUsers) + ' of accounts')}

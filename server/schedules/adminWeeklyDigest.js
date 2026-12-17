@@ -116,8 +116,12 @@ async function gatherStats() {
   // Engagement (users.lastSeenAt, recorded by the auth middleware since Dec 2026)
   const db = mongoose.connection.db
   const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
-  const [totalUsers, activeUsersWeek, activeUsers30d, reengagementSent] = await Promise.all([
+  // Real sign-ups are accounts in users. jobseeker.candidates also holds the
+  // candidate pool synced from Airtable, so counting it overstated sign-ups
+  // (thousands instead of dozens). users has no createdAt: use the _id time.
+  const [totalUsers, newUsers, activeUsersWeek, activeUsers30d, reengagementSent] = await Promise.all([
     db.collection('users').countDocuments({}),
+    db.collection('users').countDocuments({ _id: { $gt: weekAgoObjectId } }),
     db.collection('users').countDocuments({ lastSeenAt: { $gte: weekAgo } }),
     db.collection('users').countDocuments({ lastSeenAt: { $gte: monthAgo } }),
     db.collection('lifecycle_emails').countDocuments({ status: 'sent', sentAt: { $gte: weekAgo } }),
@@ -128,6 +132,7 @@ async function gatherStats() {
     weekEnd: now,
     stats: {
       totalUsers,
+      newUsers,
       activeUsersWeek,
       activeUsers30d,
       reengagementSent,
