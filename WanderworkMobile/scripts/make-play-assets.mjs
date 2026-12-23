@@ -31,7 +31,7 @@ for (const [i, f] of shots.entries()) {
   const { width } = await sharp(inner).metadata()
   await sharp({ create: { width: W, height: H, channels: 3, background } })
     .composite([{ input: inner, left: Math.round((W - width) / 2), top: 0 }])
-    .png().toFile(path.join(out, `phone-${i + 1}.png`))
+    .removeAlpha().png().toFile(path.join(out, `phone-${i + 1}.png`))
   console.log('phone', i + 1, f)
 }
 
@@ -54,7 +54,7 @@ const text = Buffer.from(`<svg width="1024" height="500" xmlns="http://www.w3.or
 </svg>`)
 await sharp({ create: { width: 1024, height: 500, channels: 3, background: hex } })
   .composite([{ input: text, left: 0, top: 0 }, { input: roundedCard, left: 1024 - cardMeta.width - 48, top: 30 }])
-  .png().toFile(path.join(out, 'feature-graphic.png'))
+  .removeAlpha().png().toFile(path.join(out, 'feature-graphic.png'))
 console.log('feature graphic')
 
 // 512 x 512 icon from the largest launcher icon source.
