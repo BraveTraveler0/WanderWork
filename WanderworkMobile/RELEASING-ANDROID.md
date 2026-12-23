@@ -138,8 +138,14 @@ build to Closed testing or Production.
       functionality, Analytics.
     - Files and docs: Files and docs (uploaded resume). Purpose: App
       functionality. Optional.
-  - Not collected: location, contacts, photos, messages, health, device IDs
-    for advertising.
+    - Personal info: User IDs (the account ID RevenueCat ties purchases to).
+      Purpose: App functionality, Account management. Required.
+    - Device or other IDs: **Required**. Purposes: App functionality, and
+      Fraud prevention, security, and compliance. The RevenueCat SDK sends a
+      device identifier with every purchase. Play rejected an Aonverse build
+      on 2026-12-10 because this row was missing, so do not leave it out.
+  - Not collected: location, contacts, photos, messages, health, advertising
+    ID.
   - Third parties that process data for us (service providers, not "sharing"
     under Play's rules): RevenueCat (purchases), OpenAI/OpenRouter (writing
     cover letters from the user's resume), SendGrid (email).
