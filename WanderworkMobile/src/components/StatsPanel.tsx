@@ -4,7 +4,7 @@ import { submitCustomRequest, updateJobSeeker, getPairedRecruiters } from '../ap
 import { createTokenCheckoutSession, redeemPromoCode } from '../api/stripe'
 import { isNewJob } from '../utils/jobUtils'
 import { isNative } from '../native'
-import { purchaseTokenPack, withNativePurchase } from '../native-iap'
+import { purchaseTokenPack, withNativePurchase, purchasesEnabled } from '../native-iap'
 import { NativeTokenPackModal } from './PlansPage'
 import { Share } from '@capacitor/share'
 
@@ -346,15 +346,15 @@ const StatsPanel = ({ jobId, selectedJob, data, jobs = [], onNewJobsClick, onRec
         {!isAuthenticated && <TokenCoinIcon onClick={onSignUp} />}
         {isAuthenticated && <>
           <div className="relative overflow-visible group/tokens">
-            <StatCard number={displayTokens.toString()} label="Tokens" onClick={openTokens} clickable />
-            <button
+            <StatCard number={displayTokens.toString()} label="Tokens" onClick={purchasesEnabled ? openTokens : undefined} clickable={purchasesEnabled} />
+            {purchasesEnabled && <button
               type="button"
               onClick={openTokens}
               className="absolute -top-2 -right-2 w-7 h-7 rounded-full flex items-center justify-center opacity-0 group-hover/tokens:opacity-100 transition-opacity duration-200"
               style={{ background: '#BFE3D2', color: '#306770' }}
             >
               <span style={{ fontSize: 18, lineHeight: 1, fontWeight: 400 }}>+</span>
-            </button>
+            </button>}
             {floatDelta !== null && (
               <span
                 key={floatKey}
@@ -1107,11 +1107,11 @@ const StatsPanel = ({ jobId, selectedJob, data, jobs = [], onNewJobsClick, onRec
             setInitialCustomRequest(null)
             onRecruiterContactsClick?.()
           }}
-          onBuyCredits={() => {
+          onBuyCredits={purchasesEnabled ? () => {
             setShowCustomRequestModal(null)
             setInitialCustomRequest(null)
             openTokens()
-          }}
+          } : undefined}
         />
       )}
 

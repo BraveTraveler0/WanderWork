@@ -27,7 +27,7 @@ const suspenseFallback = (
 )
 import { API_BASE_URL } from './api/config'
 import { registerBackHandler, exitApp } from './native'
-import { configureIAP, resetIAPUser } from './native-iap'
+import { configureIAP, resetIAPUser, purchasesEnabled } from './native-iap'
 import {
   getAllJobSeekerData,
   getJobs,
@@ -607,7 +607,7 @@ function App() {
     } else if (params.get('checkout') === 'cancelled') {
       window.history.replaceState({}, '', window.location.pathname)
     } else if (params.get('upgrade') === '1') {
-      setCurrentPage('plans')
+      if (purchasesEnabled) setCurrentPage('plans')
       window.history.replaceState({}, '', window.location.pathname)
     } else if (params.get('coverletter') === '1') {
       setCurrentPage('dashboard')
@@ -1338,7 +1338,7 @@ function App() {
     { label: 'My Profile',      action: () => { setCurrentPage('profile'); setShowMenu(false) } },
     { label: 'Messages',        action: () => { setCurrentPage('messages'); setUnseenAppCount(0); setShowMenu(false) } },
     { label: 'Settings',        action: () => { setCurrentPage('settings'); setSettingsTab('personal'); setShowMenu(false) } },
-    { label: 'Upgrade',         action: () => { setCurrentPage('plans'); setShowMenu(false) } },
+    ...(purchasesEnabled ? [{ label: 'Upgrade',         action: () => { setCurrentPage('plans'); setShowMenu(false) } }] : []),
     { label: 'Report a Bug',    action: () => { navigateTo('reportbug'); setShowMenu(false) } },
     { label: 'Join Our Team!',  action: () => { setCurrentPage('jointeam'); setShowMenu(false) } },
     { label: 'Sign Out',        action: () => {
@@ -1457,7 +1457,7 @@ function App() {
   }
 
   // Plans page accessible to unauthenticated users
-  if (!_token && showPlans && !showLogin && !showSignup) {
+  if (!_token && showPlans && purchasesEnabled && !showLogin && !showSignup) {
     return (
       <PlansPage
         onBack={() => setShowPlans(false)}
@@ -1561,7 +1561,7 @@ function App() {
     </>
   }
 
-  if (currentPage === 'plans') {
+  if (currentPage === 'plans' && purchasesEnabled) {
     return <>
       <PlansPage onBack={() => setCurrentPage('dashboard')} userEmail={_user?.email} />
       <div className="lg:hidden h-20" />
@@ -1835,7 +1835,7 @@ function App() {
                   onSignUp={() => setShowSignup(true)}
                   onTopJobChange={handleTopJobChange}
                   onRecruiterContactsClick={() => setShowRecruiterNavModal(true)}
-                  onBuyCredits={() => setCurrentPage('plans')}
+                  onBuyCredits={purchasesEnabled ? () => setCurrentPage('plans') : undefined}
                 />
               </div>
 

@@ -6,7 +6,7 @@ import { createCheckoutSession, openCustomerPortal, type Plan as StripePlan } fr
 import { getExtensionKey, regenerateExtensionKey } from '../api/extension'
 import { getNativePlatform, isNative } from '../native'
 import { useStorePrices } from './PlansPage'
-import { purchaseSubscription, restorePurchases, withNativePurchase, SUBSCRIPTION_PRODUCTS } from '../native-iap'
+import { purchaseSubscription, restorePurchases, withNativePurchase, SUBSCRIPTION_PRODUCTS, purchasesEnabled } from '../native-iap'
 
 function renderMarkdown(text: string) {
   const lines = text.split('\n')
@@ -486,6 +486,8 @@ const SettingsPage = ({ onBack, currentPage, onPageChange, data, onCandidateUpda
                 >
                   Account Settings
                 </button>
+                {/* Payment and upgrade tabs are hidden in an app build that can't sell yet (no store key). */}
+                {purchasesEnabled && <>
                 <button
                   onClick={() => onPageChange('payment')}
                   className="px-4 py-2 rounded-[10px] text-left text-[14px] transition-colors"
@@ -508,6 +510,7 @@ const SettingsPage = ({ onBack, currentPage, onPageChange, data, onCandidateUpda
                 >
                   Upgrade Plan
                 </button>
+                </>}
                 {/* The Chrome extension is a desktop tool, so the phone app doesn't offer it. */}
                 {!isNative && <button
                   onClick={() => { onPageChange('extension'); if (!extKey) loadExtKey() }}
@@ -831,7 +834,7 @@ const SettingsPage = ({ onBack, currentPage, onPageChange, data, onCandidateUpda
               </div>
             )}
 
-            {currentPage === 'payment' && (
+            {currentPage === 'payment' && purchasesEnabled && (
               <div className="bg-white rounded-[15px] p-6 sm:p-8" style={{ boxShadow: '0px 4px 6px -1px rgba(0,0,0,0.05)' }}>
                 <h2 className="text-[24px] font-semibold mb-6" style={{ color: '#306770' }}>Payment Methods</h2>
 
@@ -945,7 +948,7 @@ const SettingsPage = ({ onBack, currentPage, onPageChange, data, onCandidateUpda
               </div>
             )}
 
-            {currentPage === 'upgrade' && (
+            {currentPage === 'upgrade' && purchasesEnabled && (
               <div className="bg-white rounded-[15px] p-6 sm:p-8" style={{ boxShadow: '0px 4px 6px -1px rgba(0,0,0,0.05)' }}>
                 <h2 className="text-[24px] font-semibold mb-2" style={{ color: '#306770' }}>Upgrade Your Plan</h2>
                 <p className="text-[14px] mb-6" style={{ color: '#787878' }}>Currently on <strong>Starter</strong> plan</p>

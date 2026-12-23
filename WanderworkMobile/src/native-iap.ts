@@ -22,6 +22,14 @@ const REVENUECAT_API_KEY = {
   android: import.meta.env.VITE_REVENUECAT_ANDROID_API_KEY as string | undefined,
 }
 
+/**
+ * False in the phone app when this build has no RevenueCat key for its
+ * platform. Every buy, upgrade and token-pack entry point is hidden then, so
+ * the app never shows a purchase that can't complete (a store reviewer would
+ * reject that). They come back on their own once the key is in .env.local.
+ */
+export const purchasesEnabled = !isNative || Boolean(REVENUECAT_API_KEY[getNativePlatform()])
+
 let configured = false
 
 /** Call once at app startup (after the user's email is known, if logged in). */
