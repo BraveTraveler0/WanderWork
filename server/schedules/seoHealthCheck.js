@@ -81,7 +81,13 @@ async function runSeoHealthCheck() {
       if (r.status !== 200) { problems.push(`Job page from the sitemap answered ${r.status}: ${url}`); continue }
       if (/name="robots"[^>]*noindex/i.test(r.data)) problems.push(`Job page is noindex: ${url}`)
       if (!r.data.includes(`rel="canonical" href="${url}"`)) problems.push(`Job page canonical is missing or not its own www URL: ${url}`)
-      if (!r.data.includes('"JobPosting"')) problems.push(`Job page has no JobPosting data: ${url}`)
+      // A job whose posting states no location carries no JobPosting data on
+      // purpose (Google requires a country on remote postings); its pill reads
+      // just "Remote". Any job that names a location must have the data, with
+      // applicantLocationRequirements in it.
+      const statesLocation = r.data.includes('class="meta-pill">Remote (')
+      if (statesLocation && !r.data.includes('"JobPosting"')) problems.push(`Job page has no JobPosting data: ${url}`)
+      if (r.data.includes('"JobPosting"') && !r.data.includes('"applicantLocationRequirements"')) problems.push(`Job page JobPosting is missing applicantLocationRequirements: ${url}`)
     } catch (e) { problems.push(`Job page could not be fetched (${e.message}): ${url}`) }
   }
 

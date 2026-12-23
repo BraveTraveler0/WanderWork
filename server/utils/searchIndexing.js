@@ -132,8 +132,11 @@ async function notifyJobsAdded(jobs) {
   }
 
   // Google Indexing API: only for first 200 new jobs to avoid quota exhaustion
-  // Google allows ~200 requests/day on the free tier
-  const googleUrls = urls.slice(0, 200)
+  // Google allows ~200 requests/day on the free tier. The API is only for
+  // pages with JobPosting data, and a job with no stated location gets none
+  // (Google requires a country on every remote posting), so those are skipped.
+  const hasLocation = (job) => (Array.isArray(job.remote_regions) && job.remote_regions.length > 0) || Boolean(job.remote_scope)
+  const googleUrls = jobs.filter(hasLocation).map(jobUrl).slice(0, 200)
   for (const url of googleUrls) {
     await googleIndexingNotify(url, 'URL_UPDATED')
   }

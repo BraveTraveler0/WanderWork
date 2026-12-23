@@ -1,5 +1,12 @@
 {
   "trailingSlash": false,
+  "headers": [
+    { "source": "/", "headers": [{ "key": "Link", "value": "<https://www.wanderwork.io/>; rel=\"canonical\"" }] },
+    { "source": "/(.*)", "has": [{ "type": "query", "key": "login" }], "headers": [{ "key": "X-Robots-Tag", "value": "noindex, follow" }] },
+    { "source": "/(.*)", "has": [{ "type": "query", "key": "signup" }], "headers": [{ "key": "X-Robots-Tag", "value": "noindex, follow" }] },
+    { "source": "/(.*)", "has": [{ "type": "query", "key": "next" }], "headers": [{ "key": "X-Robots-Tag", "value": "noindex, follow" }] },
+    { "source": "/(.*)", "has": [{ "type": "query", "key": "error" }], "headers": [{ "key": "X-Robots-Tag", "value": "noindex, follow" }] }
+  ],
   "redirects": [
     { "source": "/privacy.html", "destination": "/privacy", "permanent": true },
     { "source": "/support.html", "destination": "/support", "permanent": true },

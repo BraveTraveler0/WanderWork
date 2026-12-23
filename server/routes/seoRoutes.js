@@ -337,17 +337,38 @@ function employmentTypeOf(job) {
 
 const EMPLOYMENT_LABEL = { INTERN: 'Internship', PART_TIME: 'Part-time', CONTRACTOR: 'Contract', TEMPORARY: 'Temporary', FULL_TIME: 'Full-time' }
 
-// Who can apply, from the regions the importers detect. "Worldwide" is not a
-// country, so it was never valid; jobs with no known country restriction
-// now leave the field out, which Google reads as open to any location.
+// Who can apply, from the regions the importers detect. Google requires at
+// least one Country on every 100% remote (TELECOMMUTE) posting; leaving the
+// field out is the critical "Missing field applicantLocationRequirements"
+// error, not "open to anyone". So region labels expand to the countries they
+// certainly include (a safe subset: "Europe" can mean the EU, so the UK is
+// left out of it), and a job the posting says is open worldwide lists the
+// countries most of our applicants are in.
 const REGION_NAMES = { US: 'United States', UK: 'United Kingdom' }
-const NOT_COUNTRIES = new Set(['Europe', 'EMEA', 'APAC', 'LATAM', 'Americas', 'North America', 'Worldwide', 'Global', 'Anywhere'])
+const EU_EEA = ['Austria', 'Belgium', 'Bulgaria', 'Croatia', 'Cyprus', 'Czechia', 'Denmark', 'Estonia', 'Finland', 'France', 'Germany', 'Greece', 'Hungary', 'Ireland', 'Italy', 'Latvia', 'Lithuania', 'Luxembourg', 'Malta', 'Netherlands', 'Poland', 'Portugal', 'Romania', 'Slovakia', 'Slovenia', 'Spain', 'Sweden', 'Norway', 'Iceland', 'Switzerland']
+const LATAM = ['Mexico', 'Brazil', 'Argentina', 'Colombia', 'Chile', 'Peru', 'Uruguay', 'Costa Rica', 'Ecuador', 'Guatemala', 'Dominican Republic', 'Panama', 'Bolivia', 'Paraguay']
+const APAC = ['Australia', 'New Zealand', 'Japan', 'Singapore', 'India', 'Philippines', 'Malaysia', 'Indonesia', 'Vietnam', 'Thailand', 'South Korea']
+const REGION_COUNTRIES = {
+  Europe: EU_EEA,
+  EMEA: [...EU_EEA, 'United Kingdom', 'Israel', 'United Arab Emirates', 'Saudi Arabia', 'Egypt', 'South Africa', 'Nigeria', 'Kenya', 'Morocco'],
+  'North America': ['United States', 'Canada'],
+  LATAM,
+  Americas: ['United States', 'Canada', ...LATAM],
+  APAC,
+}
+const WORLDWIDE = [...new Set(['United States', 'Canada', 'United Kingdom', ...REGION_COUNTRIES.EMEA, ...LATAM, ...APAC, 'Serbia', 'Ukraine', 'Turkey', 'Pakistan', 'Bangladesh'])]
+const WORLDWIDE_LABELS = new Set(['Worldwide', 'Global', 'Anywhere'])
+
 function applicantLocations(job) {
-  const regions = Array.isArray(job.remote_regions) ? job.remote_regions : []
-  const countries = [...new Set(regions.filter(r => r && !NOT_COUNTRIES.has(r)).map(r => REGION_NAMES[r] || r))]
-  // A region like "Europe" alongside countries means the list is incomplete.
-  if (!countries.length || regions.some(r => NOT_COUNTRIES.has(r))) return null
-  const list = countries.slice(0, 20).map(name => ({ '@type': 'Country', name }))
+  const regions = (Array.isArray(job.remote_regions) ? job.remote_regions : []).filter(Boolean)
+  const worldwide = job.remote_scope === 'Worldwide' || regions.some(r => WORLDWIDE_LABELS.has(r))
+  const names = worldwide
+    ? WORLDWIDE
+    : regions.flatMap(r => REGION_COUNTRIES[r] || [REGION_NAMES[r] || r])
+  const countries = [...new Set(names)]
+  // No stated location at all: there is no country we could honestly name.
+  if (!countries.length) return null
+  const list = countries.map(name => ({ '@type': 'Country', name }))
   return list.length === 1 ? list[0] : list
 }
 
@@ -419,7 +440,7 @@ function jobPageHtml(job) {
       value: String(job._id),
     },
     jobLocationType: 'TELECOMMUTE',
-    ...(applicantLocationRequirements ? { applicantLocationRequirements } : {}),
+    applicantLocationRequirements,
     url: canonicalUrl,
     directApply: Boolean(job.ats_direct),
     ...(baseSalary ? { baseSalary } : {}),
@@ -454,7 +475,7 @@ function jobPageHtml(job) {
   <meta name="twitter:card" content="summary"/>
   <meta name="twitter:title" content="${title} at ${company} | WanderWork"/>
   <meta name="twitter:description" content="${escapeXml(metaDesc)}"/>
-  <script type="application/ld+json">${jsonLd(schema)}</script>
+  ${applicantLocationRequirements ? `<script type="application/ld+json">${jsonLd(schema)}</script>` : ''}
   <script type="application/ld+json">${jsonLd(breadcrumbSchema)}</script>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
@@ -502,7 +523,7 @@ function jobPageHtml(job) {
     <p class="company">${company}</p>
 
     <div class="meta-row">
-      <span class="meta-pill">Remote</span>
+      <span class="meta-pill">${job.remote_scope ? `Remote (${escapeXml(job.remote_scope)})` : 'Remote'}</span>
       ${salary ? `<span class="meta-pill salary">${salary}</span>` : ''}
       ${jobType ? `<span class="meta-pill">${escapeXml(jobType)}</span>` : ''}
       ${datePosted ? `<span class="meta-pill">Posted ${datePosted}</span>` : ''}
