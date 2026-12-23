@@ -504,7 +504,7 @@ const BlogPage = ({ onBack }: BlogPageProps) => {
           )}
 
           {!isSignedIn && (
-            <a href={`/?login=true&next=${encodeURIComponent(window.location.pathname)}`} className="text-[11px] transition-colors hover:text-[#306770]" style={{ color: '#9A9A9A' }}>Admin sign in</a>
+            <a href={`/?login=true&next=${encodeURIComponent(window.location.pathname)}`} rel="nofollow" className="text-[11px] transition-colors hover:text-[#306770]" style={{ color: '#9A9A9A' }}>Admin sign in</a>
           )}
         </aside>
       </div>

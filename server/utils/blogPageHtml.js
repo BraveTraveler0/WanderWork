@@ -143,7 +143,7 @@ function hero({ heading, sub, crumbs }) {
   return `<header class="hero"><div class="wrap">
 <nav class="nav" aria-label="Main">
   <a class="brand" href="${APP_URL}/">WANDER/WORK</a>
-  <span class="links"><a href="${APP_URL}/remote-jobs">Remote Jobs</a><a href="${BLOG_URL}">Blog</a><a id="signin" href="${APP_URL}/?login=true" rel="nofollow">Sign In</a><a class="cta" id="signup" href="${APP_URL}/?signup=true">Sign Up</a></span>
+  <span class="links"><a href="${APP_URL}/remote-jobs">Remote Jobs</a><a href="${BLOG_URL}">Blog</a><a id="signin" href="${APP_URL}/?login=true" rel="nofollow">Sign In</a><a class="cta" id="signup" href="${APP_URL}/?signup=true" rel="nofollow">Sign Up</a></span>
 </nav>
 <div class="hero-title">
   ${heading}

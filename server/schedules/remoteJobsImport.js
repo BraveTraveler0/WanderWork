@@ -83,7 +83,7 @@ async function runImport() {
     try {
       const newJobs = await col.find(
         { createdAt: { $gte: cycleStart } },
-        { projection: { _id: 1, title: 1, company: 1 } }
+        { projection: { _id: 1, title: 1, company: 1, remote_regions: 1, remote_scope: 1 } }
       ).toArray();
       if (newJobs.length) {
         notifyJobsAdded(newJobs).catch(() => {});
