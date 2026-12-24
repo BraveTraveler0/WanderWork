@@ -7,8 +7,8 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.2.1'
-        classpath 'com.google.gms:google-services:4.4.0'
+        classpath 'com.android.tools.build:gradle:8.7.2'
+        classpath 'com.google.gms:google-services:4.4.2'
 
         // NOTE: Do not place your application dependencies here; they belong
         // in the individual module build.gradle files
@@ -27,7 +27,8 @@ allprojects {
 // Build with any JDK 17+ (including Android Studio's bundled JDK 21): plugins
 // that pin an old Kotlin (RevenueCat pins 1.8.20, which does not know JVM target
 // 21) would otherwise fail with "Unknown Kotlin JVM target: 21". Compile every
-// module for Java 17, which is what Capacitor 6 itself targets.
+// module for Java 17 (Capacitor 7 asks for 21, but the RevenueCat plugin still
+// pins Kotlin 1.8.20; Java 17 output runs fine on every supported Android).
 subprojects {
     afterEvaluate { p ->
         if (p.extensions.findByName('android') != null) {
