@@ -49,6 +49,9 @@ In Xcode > Settings > Accounts, sign in with the Apple ID of the Aonverse team.
 
 ## Every release
 
+The app is on Capacitor 7 (since 2026-12-23), which needs **Xcode 16 or newer**
+on the Mac and supports iOS 14 and up.
+
 On the MacinCloud Mac:
 ```
 cd WanderWork && git pull

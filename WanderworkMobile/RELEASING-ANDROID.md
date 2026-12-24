@@ -1,6 +1,6 @@
 # Releasing the WanderWork Android app (Google Play)
 
-Package: `io.wanderwork.app`. Capacitor 6, builds on Windows with Android
+Package: `io.wanderwork.app`. Capacitor 7, builds on Windows with Android
 Studio installed (no Mac needed). The iPhone guide is `RELEASING.md`.
 
 ## What is already done in the repo
@@ -88,9 +88,12 @@ Play service account the Aonverse apps use (Release manager on this app too):
 ```
 node scripts/play-upload.mjs <path-to>/play-service-account.json io.wanderwork.app android/app/build/outputs/bundle/release/app-release.aab internal
 ```
-Run it with only the first two arguments to just check access. Version 1
-(versionCode 1) was uploaded this way on 2026-12-23. `minSdkVersion` is 24
-because Play's automatic protection refuses bundles below Android 7.0.
+Run it with only the first two arguments to just check access. Versions 1
+and 2 were uploaded this way on 2026-12-23. `minSdkVersion` is 24 because
+Play's automatic protection refuses bundles below Android 7.0. Play also
+requires Play Billing Library 8+, which is why the app is on Capacitor 7 and
+`@revenuecat/purchases-capacitor` 11 (Billing 8.0.0); RevenueCat 9 (the last
+for Capacitor 6) shipped Billing 7 and Play refused it.
 
 Upload it to **Internal testing** first, install from the Play link on a real
 phone, and check: sign up, sign in, the job feed, opening a job, Apply (opens
