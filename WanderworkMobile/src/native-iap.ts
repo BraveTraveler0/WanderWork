@@ -60,11 +60,18 @@ export async function resetIAPUser(): Promise<void> {
   await Purchases.logOut().catch(() => {})
 }
 
+/**
+ * Google Play subscriptions come back from RevenueCat as "<productId>:<basePlanId>"
+ * (e.g. "wanderwork_pro_monthly:monthly"); App Store and one-time products are
+ * the bare ID. Match on the part before the colon so both stores work.
+ */
+const baseProductId = (identifier: string) => identifier.split(':')[0]
+
 async function purchaseProduct(productId: string): Promise<MakePurchaseResult> {
   const offerings = await Purchases.getOfferings()
   const pkg = Object.values(offerings.all)
     .flatMap((offering) => offering.availablePackages)
-    .find((p) => p.product.identifier === productId)
+    .find((p) => baseProductId(p.product.identifier) === productId)
 
   if (!pkg) {
     throw new Error(`"${productId}" isn't set up in RevenueCat yet — check the dashboard offerings.`)
@@ -97,7 +104,7 @@ export function getStorePrices(): Promise<Record<string, string>> {
     .then((offerings) => {
       const prices: Record<string, string> = {}
       for (const offering of Object.values(offerings.all)) {
-        for (const pkg of offering.availablePackages) prices[pkg.product.identifier] = pkg.product.priceString
+        for (const pkg of offering.availablePackages) prices[baseProductId(pkg.product.identifier)] = pkg.product.priceString
       }
       return prices
     })

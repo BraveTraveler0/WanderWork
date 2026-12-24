@@ -52,6 +52,9 @@ Monetize > Products:
 - In-app products (consumable): `wanderwork_tokens_10` ($3.99),
   `wanderwork_tokens_30` ($9.99), `wanderwork_tokens_100` ($29.99).
 Products can only be created after the first build is uploaded (step 6).
+Created 2026-12-23 with `node scripts/play-products.mjs <service-account.json>`
+(skips ones that exist). The store listing text and images were set with
+`scripts/play-listing.mjs`. Needs the account payments profile first.
 
 ### 4. RevenueCat
 Add an Android app (package `io.wanderwork.app`), upload a Play service
