@@ -83,6 +83,15 @@ gradlew.bat bundleRelease -PversionCode=2 -PversionName=1.0.1
 Raise `versionCode` by one for every upload (Play refuses a repeat). The file
 to upload is `android/app/build/outputs/bundle/release/app-release.aab`.
 
+Upload it from the command line (draft release on Internal testing) with the
+Play service account the Aonverse apps use (Release manager on this app too):
+```
+node scripts/play-upload.mjs <path-to>/play-service-account.json io.wanderwork.app android/app/build/outputs/bundle/release/app-release.aab internal
+```
+Run it with only the first two arguments to just check access. Version 1
+(versionCode 1) was uploaded this way on 2026-12-23. `minSdkVersion` is 24
+because Play's automatic protection refuses bundles below Android 7.0.
+
 Upload it to **Internal testing** first, install from the Play link on a real
 phone, and check: sign up, sign in, the job feed, opening a job, Apply (opens
 the browser), a test purchase with a license tester account (Setup > License
