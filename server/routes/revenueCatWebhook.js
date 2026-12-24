@@ -33,7 +33,9 @@ router.post('/webhook', express.json(), async (req, res) => {
   try {
     const event = req.body?.event || {};
     const email = String(event.app_user_id || '').trim().toLowerCase();
-    const productId = event.product_id;
+    // Google Play subscriptions arrive as "<productId>:<basePlanId>"
+    // (wanderwork_pro_monthly:monthly); match on the product ID alone.
+    const productId = String(event.product_id || '').split(':')[0];
     const eventType = event.type;
 
     if (!email || !email.includes('@')) {
