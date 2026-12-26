@@ -17,6 +17,7 @@ const { pairCandidateJobs, pairAllCandidates } = require('../../services/jobPair
 const { getRecruiterContactsMaxOverride } = require('../../config/recruiterContactsOverrides');
 const { easternDaysElapsed } = require('../../utils/easternDayReset');
 const { formatCandidateLocation, sanitizeDocumentContact, sanitizeResumeHeader } = require('../../utils/resumeContact');
+const { withoutGeneratedLinkedIn } = require('../../utils/linkedinUrl');
 
 function textValue(value) {
     if (value == null) return '';
@@ -822,7 +823,7 @@ const CANDIDATE_DASHBOARD_FIELDS = [
     'resume_updated_at', 'coverLetter_updated_at', 'work_experience',
     'education', 'summary', 'inferredKeywords', 'status', 'paidUntil',
     'graceDays', 'tokenBalance', 'tokensUsed', 'creditsBalance', 'creditsUsed',
-    'plan', 'recruiterContactsLeft', 'recruiterContactsUpdatedAt',
+    'linkedinConnected', 'plan', 'recruiterContactsLeft', 'recruiterContactsUpdatedAt',
 ].join(' ')
 
 const getEverything = asyncHandler(async (req, res) => {
@@ -1047,13 +1048,22 @@ const PLAN_MAX_CONTACTS = { free: 10, upgraded: 20, premium: 30 }
 // Applies the same day-based recruiter-contact refill used by getAllCandidatesPure
 // to a single candidate, without touching the DB. Keeps reads (e.g. a logged-in
 // user's own dashboard) from showing a stale pre-refill count.
+// Hides made-up LinkedIn links saved by older sign-ins, but remembers that
+// having one means the person did connect LinkedIn.
+function withCleanLinks(candidate) {
+    const c = candidate?.toObject ? candidate.toObject() : candidate
+    if (!Array.isArray(c?.urls)) return c
+    const urls = withoutGeneratedLinkedIn(c.urls)
+    return { ...c, urls, linkedinConnected: Boolean(c.linkedinConnected) || urls.length < c.urls.length }
+}
+
 function withEffectiveRecruiterContacts(c) {
     const max = getRecruiterContactsMaxOverride(c.email) ?? (PLAN_MAX_CONTACTS[c.plan || 'free'] || 10)
     const left = c.recruiterContactsLeft ?? max
     const updatedAt = c.recruiterContactsUpdatedAt ? new Date(c.recruiterContactsUpdatedAt) : new Date(0)
     const daysElapsed = easternDaysElapsed(updatedAt)
     const effectiveLeft = Math.min(left + daysElapsed, max)
-    return { ...c, recruiterContactsLeft: effectiveLeft, recruiterContactsMax: max }
+    return { ...withCleanLinks(c), recruiterContactsLeft: effectiveLeft, recruiterContactsMax: max }
 }
 
 async function getAllCandidatesPure() {
@@ -1384,7 +1394,7 @@ const getCandidateById = asyncHandler(async (req, res) => {
         if (req.user?.email && String(results.email || '').toLowerCase() !== req.user.email.toLowerCase()) {
             return res.status(403).json({ message: 'Forbidden: candidate does not belong to this account.' });
         }
-        res.json(results);
+        res.json(withCleanLinks(results));
     }
     catch(Error)
     {
@@ -1558,7 +1568,7 @@ const updateCandidateSkills = asyncHandler(async (req, res) => {
             pairing = { updated: false, reason: err.message };
         }
 
-        res.json({ candidate, applyQueueUpdated, pairing });
+        res.json({ candidate: withCleanLinks(candidate), applyQueueUpdated, pairing });
     } catch (err) {
         console.error(err);
         res.status(500).json({ message: 'Failed to update candidate skills.' });
@@ -1825,7 +1835,7 @@ const updateCandidateResume = asyncHandler(async (req, res) => {
     }
 
     res.json({
-        candidate: updatedCandidate,
+        candidate: withCleanLinks(updatedCandidate),
         extracted: {
             textExtracted: !!extractedText,
             aiParsed: !!aiParsed,
@@ -1918,7 +1928,7 @@ const updateCandidateCoverLetter = asyncHandler(async (req, res) => {
     candidate.coverLetter_updated_at = new Date();
     await candidate.save();
 
-    res.json({ candidate });
+    res.json({ candidate: withCleanLinks(candidate) });
 });
 
 const RESUME_SECTION_HEADERS = new Set([

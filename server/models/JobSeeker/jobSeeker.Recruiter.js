@@ -8,6 +8,10 @@ const recruiterSchema = new mongoose.Schema({
   lastName:    { type: String },
   name:        { type: String, required: true },
   email:       { type: String },
+  // Set by utils/recruiterEmailCheck; 'invalid' recruiters are not shown.
+  emailStatus: { type: String, enum: ['valid', 'invalid'] },
+  emailChecked: { type: String },
+  emailCheckedAt: { type: Date },
   personalEmail: { type: String },
   mobileNumber: { type: String },
   linkedinUrl: { type: String },
