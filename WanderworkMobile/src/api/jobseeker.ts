@@ -316,6 +316,7 @@ export interface RecruiterRecord {
   specialty: string;
   emailTemplate?: string;
   score?: number;
+  mailboxStatus?: string;
 }
 
 export function getPairedRecruiters(
@@ -343,6 +344,17 @@ export function sendRecruiterDraft(
 }
 
 export const sendRecruiterEmail = sendRecruiterDraft;
+
+export function reportRecruiterEmail(
+  candidateId: string,
+  recruiterId: string
+): Promise<{ refunded: boolean; tokensRemaining: number }> {
+  return fetchJson('/recruiter/report-email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ candidateId, recruiterId }),
+  });
+}
 
 export function getRecruiterContactHistory(
   candidateId: string,

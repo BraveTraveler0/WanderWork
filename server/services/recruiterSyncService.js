@@ -3,6 +3,7 @@
  * Airtable remains supported, but n8n can post normalized recruiter leads here directly.
  */
 const Recruiter = require('../models/JobSeeker/jobSeeker.Recruiter')
+const { runRecruiterEmailChecks } = require('../utils/mailboxCheck')
 const RecruiterContact = require('../models/JobSeeker/jobSeeker.RecruiterContact')
 const RecruiterJobPairing = require('../models/JobSeeker/jobSeeker.RecruiterJobPairing')
 
@@ -403,6 +404,7 @@ async function syncRecruiters() {
     }
   }
 
+  await runRecruiterEmailChecks(Recruiter)
   console.log(`[RecruiterSync] Done — upserted: ${upserted}, skipped: ${skipped}`)
   return { upserted, skipped, total: records.length }
 }
@@ -429,6 +431,7 @@ async function upsertRecruiters(records) {
       skipped++
     }
   }
+  await runRecruiterEmailChecks(Recruiter)
   console.log(`[upsertRecruiters] Done — upserted: ${upserted}, skipped: ${skipped}`)
   return { upserted, skipped, duplicatesRemoved, total: records.length }
 }

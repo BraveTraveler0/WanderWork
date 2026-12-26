@@ -1,6 +1,7 @@
 const express = require('express')
 const router = express.Router()
 const {
+  reportEmail,
   getPairedRecruiters,
   getAllRecruiters,
   recordContact,
@@ -23,6 +24,7 @@ router.get('/all',           requireAuth, getAllRecruiters)
 router.get('/contacts',      requireAuth, getContactHistory)
 router.post('/contact',      requireAuth, recordContact)
 router.post('/send-email',   requireAuth, sendEmail)
+router.post('/report-email', requireAuth, reportEmail)
 router.post('/pair-companies', requireAuth, requireRecruiterAdmin, pairRecruiterCompanies)
 
 module.exports = router

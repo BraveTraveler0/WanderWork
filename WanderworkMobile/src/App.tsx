@@ -65,6 +65,13 @@ const getObjectIdDate = (id: unknown): Date | null => {
 }
 
 
+// Drops the profile copy saved in this browser, so the next person to sign in
+// here never sees someone else's details or resume. The server has the real copy.
+const clearStoredProfile = () => {
+  localStorage.removeItem('wanderworkProfile')
+  localStorage.removeItem('wanderHireProfile')
+}
+
 const getMigratedStorageItem = (key: string, oldKeys: string[] = []) => {
   if (typeof window === 'undefined') return null
   const current = localStorage.getItem(key)
@@ -574,6 +581,12 @@ function App() {
     } else if (oauthToken && oauthUser) {
       try {
         const userData = JSON.parse(decodeURIComponent(oauthUser))
+        clearStoredProfile()
+        const previousUser = getMigratedStorageItem('wanderworkUser', ['wanderHireUser'])
+        if (previousUser && !previousUser.includes(`"${userData.email}"`)) {
+          localStorage.removeItem('wanderworkProfileImage')
+          setProfileImage(null)
+        }
         localStorage.setItem('wanderworkToken', oauthToken)
         localStorage.setItem('wanderworkUser', JSON.stringify(userData))
         setToken(oauthToken)
@@ -585,6 +598,10 @@ function App() {
       }
     } else if (oauthErr === 'linkedin_scope') {
       setOauthError('LinkedIn connection failed. Please enable "Sign In with LinkedIn using OpenID Connect" in your LinkedIn developer app, then try again.')
+      window.history.replaceState({}, '', window.location.pathname)
+      setTimeout(() => setOauthError(null), 10000)
+    } else if (oauthErr === 'linkedin_mismatch') {
+      setOauthError('That LinkedIn account uses a different email than your Wander/Work account, so it was not connected. You are still signed in to your own account.')
       window.history.replaceState({}, '', window.location.pathname)
       setTimeout(() => setOauthError(null), 10000)
     } else if (oauthErr === 'linkedin') {
@@ -749,6 +766,7 @@ function App() {
     localStorage.removeItem('wanderworkToken')
     localStorage.removeItem('wanderworkUser')
     localStorage.removeItem('wanderworkProfileImage')
+    clearStoredProfile()
     setUser(null)
     setToken(null)
     setData(null)
@@ -1485,6 +1503,7 @@ function App() {
       <Suspense fallback={suspenseFallback}>
         <SignupPage
           onSignup={(userData, authToken) => {
+            clearStoredProfile()
             setUser(userData)
             setToken(authToken)
             setShowSignup(false)
@@ -1513,6 +1532,7 @@ function App() {
       <Suspense fallback={suspenseFallback}>
         <LoginPage
           onLogin={(userData, authToken) => {
+            clearStoredProfile()
             setUser(userData)
             setToken(authToken)
             setShowLogin(false)

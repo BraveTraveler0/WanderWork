@@ -57,6 +57,11 @@ const jobSeekerCandidateSchema = new mongoose.Schema({
             required: true
         }
     }],
+    // Set once they have signed in with LinkedIn using this account's email.
+    linkedinConnected: {
+        type: Boolean,
+        required: false
+    },
     resume: {
         type: Object,
         required: true

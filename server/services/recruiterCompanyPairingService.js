@@ -2,6 +2,7 @@ const Recruiter = require('../models/JobSeeker/jobSeeker.Recruiter')
 const Jobs = require('../models/JobSeeker/jobSeeker.Job')
 const RecruiterJobPairing = require('../models/JobSeeker/jobSeeker.RecruiterJobPairing')
 const { acquireLock } = require('../utils/schedulerClaim')
+const { SHOWABLE_EMAIL, isShowable, runRecruiterEmailChecks } = require('../utils/mailboxCheck')
 
 const DEFAULT_INTERVAL_MS = 6 * 60 * 60 * 1000
 // Both production services run this interval. Without a cross-instance lock, one
@@ -161,7 +162,7 @@ async function pairRecruitersToCompanies(options = {}) {
   const limit = Number(options.limit) || 5000
   const minConfidence = Number(options.minConfidence) || 90
   const [recruiters, jobs] = await Promise.all([
-    Recruiter.find({ status: 'active', company: { $nin: [null, ''] }, email: { $nin: [null, ''] } })
+    Recruiter.find({ status: 'active', company: { $nin: [null, ''] }, email: { $nin: [null, ''] }, ...SHOWABLE_EMAIL })
       .limit(limit)
       .lean(),
     Jobs.find({ company: { $nin: [null, ''] } }).select('-description_full').lean(),
@@ -258,7 +259,7 @@ async function getRecruitersForCompany(company, options = {}) {
     if (!recruiter?._id) continue
     const id = String(recruiter._id)
     if (seen.has(id) || contacted.has(id)) continue
-    if (!recruiter.email || recruiter.status !== 'active' || isAgencyRecruiter(recruiter)) continue
+    if (!recruiter.email || !isShowable(recruiter) || recruiter.status !== 'active' || isAgencyRecruiter(recruiter)) continue
     seen.add(id)
     recruiters.push({ ...recruiter, companyPairing: {
       company: pairing.company,
@@ -275,9 +276,10 @@ async function getRecruitersForCompany(company, options = {}) {
     company: { $regex: new RegExp(`^\\s*${escapeRegex(company)}\\s*$`, 'i') },
     _id: { $nin: contactedIds },
     email: { $nin: [null, ''] },
+    ...SHOWABLE_EMAIL,
     status: 'active',
   })
-    .sort({ score: -1 })
+    .sort({ score: -1, lastSeenAt: -1 })
     .limit(limit)
     .lean()
 }
@@ -295,6 +297,8 @@ function scheduleRecruiterCompanyPairing(options = {}) {
         console.log('[RecruiterCompanyPairing] Another instance holds the lock, skipping this cycle.')
         return
       }
+      // Runs first so recruiters with dead emails are never paired to jobs.
+      await runRecruiterEmailChecks(Recruiter)
       const result = await pairRecruitersToCompanies(options)
       console.log('[RecruiterCompanyPairing]', result)
     } catch (error) {

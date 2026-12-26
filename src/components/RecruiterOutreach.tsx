@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { X, Check, Zap, ChevronDown, Mail, Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
-import { getPairedRecruiters, sendRecruiterDraft, getRecruiterContactHistory, RecruiterRecord } from '../api/jobseeker.ts'
+import { getPairedRecruiters, sendRecruiterDraft, getRecruiterContactHistory, reportRecruiterEmail, RecruiterRecord } from '../api/jobseeker.ts'
 
 interface Props {
   candidateId: string
@@ -14,6 +14,8 @@ interface Props {
 interface SentEntry {
   recruiter: RecruiterRecord
   sentAt: string
+  canReport?: boolean
+  reported?: boolean
 }
 
 interface SendNotice {
@@ -125,13 +127,18 @@ function RecruiterRow({ r, isSent, isSelected, isDisabled, onClick, fadingOut }:
           <span className="text-[10px] font-medium px-2 py-0.5 rounded-full" style={{ background: sc.bg, color: sc.text }}>
             {SPECIALTY_LABELS[r.specialty] ?? r.specialty}
           </span>
+          {['catch_all', 'unknown'].includes(r.mailboxStatus ?? '') && (
+            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full" title="We could not confirm that this mailbox is active" style={{ background: '#FFF7E6', color: '#8A5A00' }}>
+              Email unconfirmed
+            </span>
+          )}
         </div>
       </div>
     </button>
   )
 }
 
-function SentRow({ r, sentAt }: { r: RecruiterRecord; sentAt: string }) {
+function SentRow({ r, sentAt, canReport, reported, reporting, onReport }: { r: RecruiterRecord; sentAt: string; canReport?: boolean; reported?: boolean; reporting: boolean; onReport: () => void }) {
   return (
     <div
       className="w-full text-left rounded-[14px] border"
@@ -153,6 +160,18 @@ function SentRow({ r, sentAt }: { r: RecruiterRecord; sentAt: string }) {
             {SPECIALTY_LABELS[r.specialty] ?? r.specialty}
           </span>
           <span className="text-[11px]" style={{ color: '#BBBBBB' }}>{daysAgoLabel(sentAt)}</span>
+          {reported && <span className="text-[11px]" style={{ color: '#787878' }}>Reported</span>}
+          {canReport && !reported && (
+            <button
+              type="button"
+              onClick={onReport}
+              disabled={reporting}
+              className="text-[11px] font-semibold underline disabled:opacity-50"
+              style={{ color: '#306770' }}
+            >
+              {reporting ? 'Reporting...' : "Email didn't work"}
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -170,6 +189,7 @@ export default function RecruiterOutreach({ candidateId, currentTokens, dailyLim
   const [sentList, setSentList] = useState<SentEntry[]>([])
   const [showSent, setShowSent] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [reportingId, setReportingId] = useState<string | null>(null)
   const [submittingCount, setSubmittingCount] = useState(0)
   const [tokens, setTokens] = useState(currentTokens)
   const [contactsLeft, setContactsLeft] = useState(effectiveLimit)
@@ -206,6 +226,8 @@ export default function RecruiterOutreach({ candidateId, currentTokens, dailyLim
         .map((c) => ({
           recruiter: c.recruiterId as RecruiterRecord,
           sentAt: c.sentAt,
+          canReport: c.status === 'draft_sent' && Boolean(c.deliveryEmail),
+          reported: Boolean(c.reportedAt),
         }))
         .filter((e) => e.recruiter?._id)
       setSentList(past)
@@ -242,6 +264,26 @@ export default function RecruiterOutreach({ candidateId, currentTokens, dailyLim
       if (next.has(id)) { next.delete(id) } else if (remaining > 0) { next.add(id) }
       return next
     })
+  }
+
+  const handleReport = async (id: string) => {
+    if (reportingId || submitting) return
+    setReportingId(id)
+    try {
+      const { refunded, tokensRemaining } = await reportRecruiterEmail(candidateId, id)
+      setSentList((prev) => prev.map((e) => (e.recruiter._id === id ? { ...e, reported: true } : e)))
+      setTokens(tokensRemaining)
+      onTokensChanged(tokensRemaining)
+      const message = refunded
+        ? `Thanks for telling us. Your ${TOKENS_PER_EMAIL} tokens were refunded.`
+        : 'Thanks for telling us. This draft is not eligible for a refund (30 day window, up to 5 a month).'
+      setNotice({ kind: 'success', message })
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Could not send your report. Please try again.'
+      setNotice({ kind: 'error', message })
+    } finally {
+      setReportingId(null)
+    }
   }
 
   const handleSubmit = async () => {
@@ -282,7 +324,7 @@ export default function RecruiterOutreach({ candidateId, currentTokens, dailyLim
       const newEntries: SentEntry[] = succeeded
         .map((id) => {
           const rec = recruiters.find((r) => r._id === id)
-          return rec ? { recruiter: rec, sentAt: now } : null
+          return rec ? { recruiter: rec, sentAt: now, canReport: true } : null
         })
         .filter(Boolean) as SentEntry[]
 
@@ -448,7 +490,15 @@ export default function RecruiterOutreach({ candidateId, currentTokens, dailyLim
               {showSent && (
                 <div className="flex flex-col gap-2">
                   {sentList.map((e) => (
-                    <SentRow key={e.recruiter._id} r={e.recruiter} sentAt={e.sentAt} />
+                    <SentRow
+                      key={e.recruiter._id}
+                      r={e.recruiter}
+                      sentAt={e.sentAt}
+                      canReport={e.canReport}
+                      reported={e.reported}
+                      reporting={reportingId === e.recruiter._id}
+                      onReport={() => handleReport(e.recruiter._id)}
+                    />
                   ))}
                 </div>
               )}
