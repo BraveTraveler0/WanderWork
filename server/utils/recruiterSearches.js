@@ -27,8 +27,11 @@ const CATEGORIES = {
 const weekNumber = (now = Date.now()) => Math.floor((now - 4 * 24 * 60 * 60 * 1000) / WEEK_MS)
 const weekKey = (now = Date.now()) => `week-${weekNumber(now)}`
 
+// Week 0 is the batch run by hand on 26 December 2026 (first terms, page 1).
+const FIRST_WEEK = weekNumber(Date.UTC(2026, 11, 26))
+
 function searchesForWeek(now = Date.now()) {
-  const week = weekNumber(now)
+  const week = Math.max(0, weekNumber(now) - FIRST_WEEK)
   return Object.entries(CATEGORIES).map(([category, variants]) => {
     const titles = variants[week % variants.length]
     return {

@@ -21,6 +21,11 @@ describe('weekly recruiter searches', () => {
     }
     expect(seen.size).toBe(8)
   })
+  it('continues from the first batch, best results first', () => {
+    const first = (w) => searchesForWeek(MONDAY + w * WEEK)[0].input
+    expect([first(0).searchQuery, first(0).startPage]).toEqual(['product talent partner', 1])
+    expect([first(1).searchQuery, first(1).startPage]).toEqual(['product recruiter', 2])
+  })
   it('keeps one key from Monday to Sunday', () => {
     expect(weekKey(MONDAY + 6 * 864e5)).toBe(weekKey(MONDAY))
     expect(weekKey(MONDAY + WEEK)).not.toBe(weekKey(MONDAY))
