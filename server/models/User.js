@@ -89,6 +89,15 @@ const userSchema = new mongoose.Schema({
         type: String,
         default: null
     },
+    // Set while the plan is paid for through PayPal (routes/paypalRoutes.js).
+    paypalSubscriptionId: {
+        type: String,
+        default: null
+    },
+    paypalPaidUntil: {
+        type: Date,
+        default: null
+    },
     planExpiresAt: {
         type: Date,
         default: null

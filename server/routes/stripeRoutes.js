@@ -59,6 +59,9 @@ router.post('/create-checkout-session', requireAuth, async (req, res) => {
 
   try {
     const user = await User.findOne({ email });
+    if (user?.paypalSubscriptionId && user.plan !== 'starter') {
+      return res.status(409).json({ message: 'You already have a plan through PayPal. Cancel it there first, then choose a new one when it ends.' });
+    }
 
     // Reuse existing Stripe customer if available
     let customer = user?.stripeId || undefined;

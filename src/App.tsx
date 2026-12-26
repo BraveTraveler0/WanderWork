@@ -9,6 +9,7 @@ import SettingsPage from './components/SettingsPage'
 import PrivacyPolicyPage from './components/PrivacyPolicyPage'
 import TermsOfServicePage from './components/TermsOfServicePage'
 import PlansPage from './components/PlansPage'
+import { capturePayPalOrder } from './api/stripe'
 import ProfilePage from './components/ProfilePage'
 import FinishSetupCard from './components/FinishSetupCard'
 import MessagesPage, { getUnseenCount } from './components/MessagesPage'
@@ -627,6 +628,18 @@ function App() {
       setOauthError('LinkedIn sign-in failed. Please try again.')
       window.history.replaceState({}, '', window.location.pathname)
       setTimeout(() => setOauthError(null), 6000)
+    } else if (params.get('paypal') === 'tokens' && params.get('token')) {
+      // Back from PayPal with an approved order: this is what takes the payment.
+      const orderId = params.get('token')!
+      window.history.replaceState({}, '', window.location.pathname)
+      setTokenClaimNotice({ text: 'Confirming your PayPal payment…', success: true })
+      capturePayPalOrder(orderId)
+        .then((r) => setTokenClaimNotice(
+          r.status === 'added' ? { text: `${r.tokens} tokens added to your account! Refresh to see your new balance.`, success: true }
+            : r.status === 'pending' ? { text: 'PayPal is still processing your payment. Your tokens will be added when it clears.', success: true }
+              : { text: 'PayPal did not complete the payment, so no tokens were added.', success: false }))
+        .catch((err) => setTokenClaimNotice({ text: err?.message || 'We could not confirm the payment.', success: false }))
+        .finally(() => setTimeout(() => setTokenClaimNotice(null), 10000))
     } else if (params.get('checkout') === 'success') {
       const plan = params.get('plan')
       const type = params.get('type')

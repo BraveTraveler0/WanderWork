@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { ArrowLeft, Check, ChevronDown, X } from 'lucide-react'
-import { createCheckoutSession, createTokenCheckoutSession, type Plan as StripePlan } from '../api/stripe'
+import { createCheckoutSession, createPayPalPlanCheckout, createPayPalTokenCheckout, createTokenCheckoutSession, getPayPalStatus, PAYPAL_OFF, type PayPalStatus, type Plan as StripePlan } from '../api/stripe'
 
 const LS_URLS: Record<string, string> = {
   tokens: import.meta.env.VITE_LS_TOKENS_URL || '',
@@ -14,9 +14,11 @@ const PADDLE_URLS: Record<string, string> = {
   premium: import.meta.env.VITE_PADDLE_PREMIUM_URL || '',
 }
 
-function PaymentModal({ planKey, onClose, onStripe }: {
+function PaymentModal({ planKey, onClose, onStripe, onPayPal, paypal }: {
   planKey: string
   onClose: () => void
+  onPayPal: () => void
+  paypal: PayPalStatus
   onStripe: () => void
 }) {
   const options = [
@@ -26,6 +28,13 @@ function PaymentModal({ planKey, onClose, onStripe }: {
       sub: 'Powered by Stripe',
       available: true,
       onClick: () => { onClose(); onStripe() },
+    },
+    {
+      key: 'paypal',
+      label: 'PayPal',
+      sub: 'Pay with your PayPal account',
+      available: paypal[planKey as keyof PayPalStatus] === true,
+      onClick: () => { onClose(); onPayPal() },
     },
     {
       key: 'lemonsqueezy',
@@ -124,7 +133,7 @@ const faqs = [
   },
   {
     q: 'What payment methods do you accept?',
-    a: 'We accept all major credit cards, PayPal, and bank transfers for annual plans.'
+    a: 'We accept all major credit and debit cards. Where PayPal is available, you will see it when you choose a plan.'
   },
   {
     q: 'Do you offer annual plans?',
@@ -364,6 +373,8 @@ const PlansPage = ({
   const [checkoutError, setCheckoutError] = useState<string | null>(null)
   const [paymentModal, setPaymentModal] = useState<{ planKey: string; stripePlan?: StripePlan } | null>(null)
   const faqSection = useInView(0.1)
+  const [paypal, setPaypal] = useState<PayPalStatus>(PAYPAL_OFF)
+  useEffect(() => { getPayPalStatus().then(setPaypal) }, [])
 
   useEffect(() => {
     const t = requestAnimationFrame(() => {
@@ -371,6 +382,17 @@ const PlansPage = ({
     })
     return () => cancelAnimationFrame(t)
   }, [])
+
+  const handlePayPalCheckout = async (plan: StripePlan | 'tokens') => {
+    setCheckoutLoading(plan)
+    setCheckoutError(null)
+    try {
+      window.location.href = plan === 'tokens' ? await createPayPalTokenCheckout(3) : await createPayPalPlanCheckout(plan)
+    } catch (err: any) {
+      setCheckoutError(err?.message || 'PayPal did not open. Please try again.')
+      setCheckoutLoading(null)
+    }
+  }
 
   const handleStripeCheckout = async (plan: StripePlan | 'tokens') => {
     if (!userEmail && onSignUp) { onSignUp(); return }
@@ -661,6 +683,8 @@ const PlansPage = ({
       <PaymentModal
         planKey={paymentModal.planKey}
         onClose={() => setPaymentModal(null)}
+        paypal={paypal}
+        onPayPal={() => handlePayPalCheckout(paymentModal!.stripePlan ?? 'tokens')}
         onStripe={() => handleStripeCheckout(paymentModal!.stripePlan ?? 'tokens')}
       />
     )}

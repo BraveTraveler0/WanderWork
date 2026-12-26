@@ -502,6 +502,7 @@ const deleteUser = asyncHandler(async (req, res) => {
         }
 
         // If email and password are correct, delete the user
+        await require('../utils/paypalPlans').cancelPaypalPlanOf(user);
         await User.deleteOne({ _id: user._id });
 
         res.status(200).json({ message: 'User deleted successfully' });

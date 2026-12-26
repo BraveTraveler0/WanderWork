@@ -81,7 +81,7 @@ const TermsOfServicePage = ({ onBack }: TermsOfServicePageProps) => {
             </p>
             <p>
               <strong>Email:</strong> support@wanderwork.io<br />
-              <strong>Address:</strong> 123 Tech Lane, San Francisco, CA 94105
+              <strong>Address:</strong> Wander/Work, Inc., a subsidiary of AonCreative Corp, 433 Highland Ave NE, Atlanta, GA 30312
             </p>
           </div>
         </div>

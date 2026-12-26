@@ -174,6 +174,7 @@ router.post('/confirm', express.urlencoded({ extended: false }), express.json(),
   }
 
   try {
+    await require('../utils/paypalPlans').cancelPaypalPlanOf(await User.findOne({ _id: decoded.id, email: decoded.email }).lean());
     const deletedUser = await User.findOneAndDelete({ _id: decoded.id, email: decoded.email });
     if (deletedUser) {
       await Candidates.deleteMany({ email: decoded.email }).catch(() => {});

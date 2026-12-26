@@ -56,6 +56,7 @@ const checkConnection = async (req, res, next) => {
 
 // Stripe webhook must receive the raw body before express.json() parses it
 app.use('/stripe/webhook', express.raw({ type: 'application/json' }));
+app.use('/paypal/webhook', express.raw({ type: 'application/json' }));
 
 // Extension routes must be mounted BEFORE global CORS. Content scripts call from ATS origins
 // (boards.greenhouse.io, jobs.lever.co, etc.) which are not in allowedOrigins. The global CORS
@@ -190,7 +191,7 @@ app.get('/privacy', (req, res) => {
 <li><strong>Account credentials:</strong> your email and hashed password (we never store plain-text passwords).</li>
 <li><strong>Extension key:</strong> a unique token stored locally in your browser to authenticate extension requests.</li>
 <li><strong>Usage data:</strong> pages visited, features used, and error logs to improve the service.</li>
-<li><strong>Payment info:</strong> processed by Stripe — we do not store card numbers.</li>
+<li><strong>Payment info:</strong> processed by Stripe or PayPal. We do not store card numbers.</li>
 </ul>
 
 <h2>What We Do Not Collect</h2>
@@ -231,7 +232,7 @@ app.get('/privacy', (req, res) => {
 <p>We use TLS encryption in transit, bcrypt password hashing, and JWT authentication with expiration. No transmission method is 100% secure, but we follow industry-standard practices to protect your information.</p>
 
 <h2>Contact</h2>
-<p>Questions about this policy? Email us at <a href="mailto:privacy@wanderwork.io">privacy@wanderwork.io</a>.</p>
+<p>Questions about this policy? Email us at <a href="mailto:privacy@wanderwork.io">privacy@wanderwork.io</a>, or write to Wander/Work, Inc., a subsidiary of AonCreative Corp, 433 Highland Ave NE, Atlanta, GA 30312.</p>
 `));
 });
 
@@ -345,7 +346,7 @@ app.get('/terms', (req, res) => {
 <p>These terms are governed by the laws of California. You submit to the exclusive jurisdiction of courts in California for any disputes arising under these terms.</p>
 
 <h2>10. Contact</h2>
-<p>Questions about these terms? Email <a href="mailto:support@wanderwork.io">support@wanderwork.io</a>.</p>
+<p>Questions about these terms? Email <a href="mailto:support@wanderwork.io">support@wanderwork.io</a>, or write to Wander/Work, Inc., a subsidiary of AonCreative Corp, 433 Highland Ave NE, Atlanta, GA 30312.</p>
 `));
 });
 
@@ -386,6 +387,7 @@ const routes = {
   '/users': './routes/userRoutes',
   '/auth': './routes/authenticationRoutes',
   '/stripe': './routes/stripeRoutes',
+  '/paypal': './routes/paypalRoutes',
   '/jobseeker': './routes/JobSeeker/jobSeekerRoute',
   '/recruiter': './routes/JobSeeker/recruiterRoute',
   '/sync': './routes/sync',
@@ -408,6 +410,7 @@ if (runsScheduledJobs) {
   initScheduledSync();
   initJobDigestSchedule();
   initAdminWeeklyDigest();
+  require('./utils/paypalPlans').schedulePaypalPlanEndings();
   if (process.env.ENABLE_RECRUITER_COMPANY_PAIRING_SCHEDULE !== 'false') {
     scheduleRecruiterCompanyPairing({
       intervalMs: Number(process.env.RECRUITER_COMPANY_PAIR_INTERVAL_MS) || undefined,

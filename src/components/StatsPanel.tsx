@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Check, ArrowRight, Users, ChevronDown, MapPin } from 'lucide-react'
 import { submitCustomRequest, updateJobSeeker, getPairedRecruiters } from '../api/jobseeker.ts'
-import { createTokenCheckoutSession, redeemPromoCode } from '../api/stripe'
+import { createPayPalTokenCheckout, createTokenCheckoutSession, getPayPalStatus, redeemPromoCode } from '../api/stripe'
 import { isNewJob } from '../utils/jobUtils'
 
 const INTERESTED_KEY = 'wanderworkInterestedJobs'
@@ -154,7 +154,7 @@ const StatsPanel = ({ jobId, selectedJob, data, jobs = [], newJobsCount: liveNew
   const [showPaymentDropdown, setShowPaymentDropdown] = useState(false)
   const [tokenCheckoutLoading, setTokenCheckoutLoading] = useState(false)
   const [tokenCheckoutError, setTokenCheckoutError] = useState<string | null>(null)
-  const [paypalInfo, setPaypalInfo] = useState<string | null>(null)
+  const [paypalReady, setPaypalReady] = useState(false)
   const [promoCode, setPromoCode] = useState('')
   const [codeError, setCodeError] = useState<string | null>(null)
   const [customPayment, setCustomPayment] = useState('')
@@ -169,6 +169,7 @@ const StatsPanel = ({ jobId, selectedJob, data, jobs = [], newJobsCount: liveNew
   const currentCredits = creditBalanceOverride ?? baseCredits
 
   const openTokens = () => {
+    getPayPalStatus().then((status) => setPaypalReady(status.tokens))
     setTokenQty(10)
     setShowTokensModal(true)
   }
@@ -180,24 +181,10 @@ const StatsPanel = ({ jobId, selectedJob, data, jobs = [], newJobsCount: liveNew
 
   const tokenPrice = (tokenQty / 3).toFixed(2)
 
-  const openPayPalCheckout = () => {
-    const params = new URLSearchParams({
-      cmd: '_xclick',
-      business: 'dcartercreative@gmail.com',
-      amount: tokenPrice,
-      currency_code: 'USD',
-      item_name: `Wander/Work Tokens (${tokenQty})`,
-      no_note: '1',
-      no_shipping: '1',
-    })
-    window.open(`https://www.paypal.com/cgi-bin/webscr?${params.toString()}`, '_blank')
-  }
-
   const purchase = async () => {
     if (tokenQty < 1 || tokenCheckoutLoading) return
     setTokenCheckoutError(null)
     setCodeError(null)
-    setPaypalInfo(null)
 
     if (paymentMethod === 'code') {
       const email = firstCandidate?.email || data?.Candidates?.[0]?.email || ''
@@ -222,8 +209,14 @@ const StatsPanel = ({ jobId, selectedJob, data, jobs = [], newJobsCount: liveNew
     }
 
     if (paymentMethod === 'paypal') {
-      openPayPalCheckout()
-      setPaypalInfo('Complete your payment in the PayPal window. Once confirmed, your tokens will be added within seconds.')
+      // Paid on PayPal's page; App.tsx confirms it when the buyer comes back.
+      setTokenCheckoutLoading(true)
+      try {
+        window.location.href = await createPayPalTokenCheckout(tokenQty)
+      } catch (err: any) {
+        setTokenCheckoutError(err?.message || 'PayPal did not open. Please try again.')
+        setTokenCheckoutLoading(false)
+      }
       return
     }
 
@@ -951,7 +944,7 @@ const StatsPanel = ({ jobId, selectedJob, data, jobs = [], newJobsCount: liveNew
                     </button>
                     {showPaymentDropdown && (
                       <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, background: '#fff', border: '1px solid #DCDCDC', borderRadius: 10, zIndex: 50, overflow: 'hidden', boxShadow: '0 4px 20px rgba(0,0,0,0.1)' }}>
-                        {pmOptions.map((opt, i) => (
+                        {pmOptions.filter((opt) => opt.value !== 'paypal' || paypalReady).map((opt, i) => (
                           <button
                             key={opt.value}
                             type="button"
@@ -960,7 +953,6 @@ const StatsPanel = ({ jobId, selectedJob, data, jobs = [], newJobsCount: liveNew
                               setShowPaymentDropdown(false)
                               setCodeError(null)
                               setTokenCheckoutError(null)
-                              setPaypalInfo(null)
                               setPromoCode('')
                               setCustomPayment('')
                               setOtherSuccess(false)
@@ -1017,12 +1009,6 @@ const StatsPanel = ({ jobId, selectedJob, data, jobs = [], newJobsCount: liveNew
             {paymentMethod === 'other' && otherSuccess && (
               <div className="mb-4 rounded-[10px] border px-3 py-2.5 text-[13px]" style={{ borderColor: '#A7F3D0', color: '#065F46', background: '#ECFDF5' }}>
                 Got it — we've noted <strong>{customPayment}</strong>. Reach out to support to complete your purchase and we'll get you set up.
-              </div>
-            )}
-
-            {paypalInfo && (
-              <div className="mb-4 rounded-[10px] border px-3 py-2 text-[12px]" style={{ borderColor: '#93C5FD', color: '#1E40AF', background: '#EFF6FF' }}>
-                {paypalInfo}
               </div>
             )}
 

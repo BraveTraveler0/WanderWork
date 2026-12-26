@@ -71,7 +71,7 @@ const PrivacyPolicyPage = ({ onBack }: PrivacyPolicyPageProps) => {
           <UL>
             <LI><strong>Job Listing Sources:</strong> We aggregate publicly available job data from job boards, employer career pages, and professional networks to populate job feeds within the Services.</LI>
             <LI><strong>Identity Verification:</strong> If you connect a third-party account (e.g., LinkedIn via OAuth), we may receive basic profile data such as your name, email, and profile picture.</LI>
-            <LI><strong>Payment Processors:</strong> When you subscribe, our payment processor (e.g., Stripe) may share transaction status information with us.</LI>
+            <LI><strong>Payment Processors:</strong> When you subscribe, our payment processor (Stripe or PayPal) may share transaction status information with us.</LI>
             <LI><strong>Analytics Partners:</strong> Aggregated or pseudonymous data from analytics services that help us understand usage trends.</LI>
           </UL>
 
@@ -201,7 +201,8 @@ const PrivacyPolicyPage = ({ onBack }: PrivacyPolicyPageProps) => {
           <H2>14. Contact Us</H2>
           <P>If you have any questions, concerns, or requests regarding this Privacy Policy or our privacy practices, please contact us:</P>
           <P>
-            <strong>Wander/Work, Inc.</strong><br />
+            <strong>Wander/Work, Inc.</strong>, a subsidiary of AonCreative Corp<br />
+            433 Highland Ave NE, Atlanta, GA 30312<br />
             Attn: Privacy Team<br />
             Email: <strong>privacy@wanderwork.io</strong><br />
             For legal notices: <strong>legal@wanderwork.io</strong>

@@ -153,6 +153,12 @@ const jobSeekerCandidateSchema = new mongoose.Schema({
         default: [],
         required: false
     },
+    // PayPal payments already turned into tokens, so none is added twice.
+    paypalPayments: {
+        type: [String],
+        default: undefined,
+        required: false
+    },
     usedPromoCodes: {
         type: [String],
         default: [],
