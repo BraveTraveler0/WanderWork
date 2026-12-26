@@ -93,17 +93,18 @@ function classifySpecialty(jobTitle = '', company = '', tags = '') {
   const title = safeStr(jobTitle)
   const companyText = safeStr(company)
   const tagText = safeStr(tags)
-  const titleLower = title.toLowerCase()
 
   // Explicit recruiter title signals should beat broad n8n niche tags.
+  if (/\bproduct (recruit\w*|talent|acquisition|hiring|manage\w*|owner)\b/i.test(title)) return 'product'
   if (/\b(data|analytics|machine learning|ml|ai|genai|llm)\b/i.test(title)) return 'data'
   if (/\b(technical|engineering|engineer|software|developer|it|cloud|cyber|infrastructure|devops|sre)\b/i.test(title)) return 'tech'
-  if (/\b(product recruiter|product talent|product acquisition|product hiring)\b/i.test(titleLower)) return 'product'
   if (/\b(sales|gtm|revenue|account executive|customer success|partnerships)\b/i.test(title)) return 'sales'
   if (/\b(finance|accounting|cpa|cfo|investment|banking|private equity|venture capital)\b/i.test(title)) return 'finance'
   if (/\b(operations|supply chain|logistics|procurement|people ops|talent ops|hr)\b/i.test(title)) return 'operations'
   if (/\b(healthcare|medical|clinical|nursing|pharma|biotech|life science)\b/i.test(title)) return 'healthcare'
   if (/\b(legal|attorney|counsel|compliance|paralegal)\b/i.test(title)) return 'legal'
+  // After the fields above, so "Executive Recruiter, Finance" stays in finance.
+  if (/\bexecutive (search|recruit\w*)\b/i.test(title)) return 'business'
 
   const text = `${title} ${companyText}`
   const scoreMap = new Map(SPECIALTY_RULES.map(({ specialty }) => [specialty, 0]))

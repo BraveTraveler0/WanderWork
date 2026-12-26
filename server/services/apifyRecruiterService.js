@@ -1,11 +1,12 @@
 /**
- * Pulls recruiter leads straight from the "RecruiterSearchII" Apify actor task and
- * upserts them into MongoDB, replacing the n8n -> Airtable -> backend relay.
+ * Runs the weekly LinkedIn recruiter searches (utils/recruiterSearches.js) on Apify and
+ * upserts the leads into MongoDB, replacing the n8n -> Airtable -> backend relay.
  * Normalization/scoring logic is a direct port of the n8n "Normalize + Key + Score" node.
  */
 const { ApifyClient } = require('apify-client')
 const Recruiter = require('../models/JobSeeker/jobSeeker.Recruiter')
 const { upsertRecruiters, dedupeRecruiters } = require('./recruiterSyncService')
+const { ACTOR_ID, MAX_USD_PER_SEARCH, runSearches } = require('../utils/recruiterSearches')
 
 const SOURCE = 'apify_linkedin_recruiters'
 
@@ -213,36 +214,42 @@ async function waitForRun(client, runId) {
   }
 }
 
-async function fetchDatasetItems(existingRunId) {
-  const token = process.env.APIFY_TOKEN
-  const taskId = process.env.APIFY_RECRUITER_TASK_ID
-  if (!token) throw new Error('APIFY_TOKEN is required')
-  if (!existingRunId && !taskId) throw new Error('APIFY_RECRUITER_TASK_ID is required')
+// Leaves room in the monthly plan for Capital Watch, which shares the account.
+const monthlyBudgetUsd = () => Number(process.env.RECRUITER_APIFY_BUDGET_USD) || 22
 
+async function fetchItems(existingRunId) {
+  const token = process.env.APIFY_TOKEN
+  if (!token) throw new Error('APIFY_TOKEN is required')
   const client = new ApifyClient({ token })
 
-  let run
+  // Import a run that was already paid for.
   if (existingRunId) {
-    console.log(`[RecruiterApify] Resuming existing run ${existingRunId}...`)
-    run = await waitForRun(client, existingRunId)
-  } else {
-    console.log('[RecruiterApify] Starting Apify actor task...')
-    const started = await client.task(taskId).start({ timeout: 2000, memory: 2048 })
-    run = await waitForRun(client, started.id)
+    const run = await waitForRun(client, existingRunId)
+    if (run.status !== 'SUCCEEDED') throw new Error(`Apify run ended with status ${run.status}`)
+    const { items } = await client.dataset(run.defaultDatasetId).listItems()
+    return { items, problems: [], costUsd: 0 }
   }
 
-  if (run.status !== 'SUCCEEDED') {
-    throw new Error(`Apify run ended with status ${run.status}`)
+  const used = Number((await client.user('me').limits())?.current?.monthlyUsageUsd) || 0
+  if (used >= monthlyBudgetUsd()) {
+    throw new Error(`Skipped: Apify has used $${used.toFixed(2)} this billing month and the limit for recruiter searches is $${monthlyBudgetUsd()}.`)
   }
 
-  console.log('[RecruiterApify] Fetching dataset items...')
-  const { items } = await client.dataset(run.defaultDatasetId).listItems()
-  return items
+  const result = await runSearches({
+    runSearch: async (input) => {
+      const started = await client.actor(ACTOR_ID).start(input, { maxTotalChargeUsd: MAX_USD_PER_SEARCH, timeout: 900, memory: 512 })
+      const run = await waitForRun(client, started.id)
+      const { items } = await client.dataset(run.defaultDatasetId).listItems()
+      return { status: run.status, items, costUsd: run.usageTotalUsd }
+    },
+  })
+  if (!result.items.length) throw new Error(`No profiles found. ${result.problems.join('; ')}`)
+  return result
 }
 
 async function runRecruiterApifyPipeline(existingRunId) {
   const runId = new Date().toISOString()
-  const rawItems = await fetchDatasetItems(existingRunId)
+  const { items: rawItems, problems, costUsd } = await fetchItems(existingRunId)
   const leads = normalizeItems(rawItems, runId)
   console.log(`[RecruiterApify] Scraped ${rawItems.length}, matched ${leads.length} recruiter leads`)
 
@@ -260,7 +267,7 @@ async function runRecruiterApifyPipeline(existingRunId) {
   const dedupe = await dedupeRecruiters().catch((e) => ({ error: e.message }))
 
   console.log(`[RecruiterApify] ${newLeads} new, ${alreadyKnown.size} already known, ${dedupe.duplicatesRemoved || 0} duplicates merged`)
-  return { ...result, scraped: rawItems.length, matched: leads.length, newLeads, alreadyKnown: alreadyKnown.size, dedupe, runId }
+  return { ...result, problems, costUsd, scraped: rawItems.length, matched: leads.length, newLeads, alreadyKnown: alreadyKnown.size, dedupe, runId }
 }
 
 module.exports = {
