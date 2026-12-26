@@ -7,6 +7,7 @@ const Candidate = require('../models/JobSeeker/jobSeeker.Candidate');
 const Application = require('../models/JobSeeker/jobSeeker.Application');
 const Job = require('../models/JobSeeker/jobSeeker.Job');
 const { requireAuth } = require('../middleware/requireAuth');
+const { withoutGeneratedLinkedIn } = require('../utils/linkedinUrl');
 const {
   getRecruitersForCompany,
   normalizeCompany,
@@ -216,13 +217,14 @@ router.get('/profile', async (req, res) => {
   if (!candidate) return res.status(404).json({ message: 'Profile not found. Complete your Wander/Work profile first.' });
 
   const loc = candidate.location?.[0] || {};
-  const linkedin = candidate.urls?.find(u => /linkedin/i.test(u.urlName))?.urlAddress || '';
-  const portfolio = candidate.urls?.find(u => /portfolio/i.test(u.urlName))?.urlAddress
-    || candidate.urls?.find(u => /website|personal/i.test(u.urlName))?.urlAddress
+  const urls = withoutGeneratedLinkedIn(candidate.urls);
+  const linkedin = urls.find(u => /linkedin/i.test(u.urlName))?.urlAddress || '';
+  const portfolio = urls.find(u => /portfolio/i.test(u.urlName))?.urlAddress
+    || urls.find(u => /website|personal/i.test(u.urlName))?.urlAddress
     || '';
-  const github = candidate.urls?.find(u => /github/i.test(u.urlName))?.urlAddress || '';
+  const github = urls.find(u => /github/i.test(u.urlName))?.urlAddress || '';
   const knownUrls = new Set([linkedin, portfolio, github].filter(Boolean));
-  const otherWebsite = candidate.urls?.find(u => u.urlAddress && !knownUrls.has(u.urlAddress))?.urlAddress || '';
+  const otherWebsite = urls.find(u => u.urlAddress && !knownUrls.has(u.urlAddress))?.urlAddress || '';
   const education = parseEducationProfile(candidate.education);
   const experience = parseCurrentExperience(candidate.work_experience);
   const documentContext = await findMatchingCoverLetter(candidate._id, {
@@ -244,7 +246,7 @@ router.get('/profile', async (req, res) => {
     portfolio,
     github,
     otherWebsite,
-    websites: (candidate.urls || []).map(url => ({
+    websites: urls.map(url => ({
       label: cleanText(url.urlName),
       url: cleanText(url.urlAddress),
     })).filter(url => url.url),

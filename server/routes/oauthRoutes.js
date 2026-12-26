@@ -9,6 +9,7 @@ const { sendWelcomeEmail } = require('../utils/welcomeEmail');
 const { reportConversion, readAttribution } = require('../utils/marketGenius');
 const { safePublicUrl, getPublicAppUrl, getPublicServerUrl } = require('../utils/publicUrls');
 const appleSignIn = require('../utils/appleSignIn');
+const { isGeneratedLinkedInUrl } = require('../utils/linkedinUrl');
 
 const normalizeBaseUrl = (value, fallback = '') => String(value || fallback).trim().replace(/\/+$/, '');
 
@@ -82,7 +83,10 @@ async function resolveGoogleIdentity({ credential, accessToken }) {
 if (process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET) {
   // Step 1: redirect user to LinkedIn authorization page
   router.get('/linkedin', (req, res) => {
-    const state = crypto.randomBytes(16).toString('hex');
+    // connect=<id> comes from "Connect LinkedIn" on a signed-in profile. It rides in
+    // the state value so the callback can refuse to switch them to another account.
+    const connectId = /^[0-9a-f]{24}$/i.test(String(req.query.connect || '')) ? String(req.query.connect).toLowerCase() : '';
+    const state = crypto.randomBytes(16).toString('hex') + (connectId ? `.${connectId}` : '');
     const callbackUrl = getLinkedInCallbackUrl(req);
     const params = new URLSearchParams({
       response_type: 'code',
@@ -173,11 +177,18 @@ if (process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET) {
         lastName: userInfo.family_name || '',
         displayName: userInfo.name || '',
         photo: userInfo.picture || '',
-        profileUrl: userInfo.sub || '',
       };
 
       // Find or create User document
       let user = await User.findOne({ email });
+
+      const connectId = String(state || '').split('.')[1] || '';
+      if (connectId) {
+        const profile = await Candidates.findOne({ email }, '_id').lean();
+        const ownIds = [user?._id, profile?._id].filter(Boolean).map(String);
+        if (!ownIds.includes(connectId)) return res.redirect(`${appTarget}?error=linkedin_mismatch`);
+      }
+
       const isNewUser = !user;
       if (!user) {
         const randomPass = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 10);
@@ -196,10 +207,6 @@ if (process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET) {
 
       // Upsert Candidate document
       try {
-        const linkedinUrl = linkedinData.profileUrl
-          ? `https://www.linkedin.com/in/${linkedinData.profileUrl}`
-          : '';
-
         const existing = await Candidates.findOneAndUpdate(
           { email },
           {
@@ -212,7 +219,8 @@ if (process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET) {
               targetRoles: [],
               seniority: [],
               skills: [],
-              urls: linkedinUrl ? [{ urlName: 'LinkedIn', urlAddress: linkedinUrl }] : [],
+              urls: [],
+              linkedinConnected: true,
               resume: {},
               status: 'active',
               paidUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
@@ -230,19 +238,16 @@ if (process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET) {
             sendWelcomeEmail({ email, firstName: linkedinData.firstName }).catch(() => {});
           });
         } else {
-          const setFields = {};
+          const setFields = { linkedinConnected: true };
           if (!existing.firstName && linkedinData.firstName) setFields.firstName = linkedinData.firstName;
           if (!existing.lastName && linkedinData.lastName) setFields.lastName = linkedinData.lastName;
           if (!existing.profileImage && linkedinData.photo) setFields.profileImage = linkedinData.photo;
-          const hasLinkedInUrl = (existing.urls || []).some(u => u.urlName === 'LinkedIn');
-          if (!hasLinkedInUrl && linkedinUrl) {
-            await Candidates.updateOne({ email }, {
-              ...(Object.keys(setFields).length ? { $set: setFields } : {}),
-              $push: { urls: { urlName: 'LinkedIn', urlAddress: linkedinUrl } },
-            });
-          } else if (Object.keys(setFields).length) {
-            await Candidates.updateOne({ email }, { $set: setFields });
-          }
+          // Remove the made-up profile link that earlier sign-ins saved.
+          const badLinks = (existing.urls || []).map(u => u.urlAddress).filter(isGeneratedLinkedInUrl);
+          await Candidates.updateOne({ email }, {
+            $set: setFields,
+            ...(badLinks.length ? { $pull: { urls: { urlAddress: { $in: badLinks } } } } : {}),
+          });
         }
       } catch (e) {
         console.warn('LinkedIn candidate upsert failed:', e.message);

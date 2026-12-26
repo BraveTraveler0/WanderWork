@@ -12,6 +12,8 @@ const {
 } = require('../../services/recruiterCompanyPairingService')
 const { getRecruiterContactsMaxOverride } = require('../../config/recruiterContactsOverrides')
 const { easternDaysElapsed } = require('../../utils/easternDayReset')
+const { withoutGeneratedLinkedIn } = require('../../utils/linkedinUrl')
+const { checkRecruiterEmail } = require('../../utils/recruiterEmailCheck')
 
 // ── Daily recruiter contact limits ───────────────────────────────────────────
 // Refills at midnight US Eastern (see utils/easternDayReset), not N*24h after the
@@ -232,7 +234,7 @@ function compactText(value, maxChars = 900) {
 }
 
 function findCandidateUrl(candidate = {}, pattern) {
-  const urls = Array.isArray(candidate.urls) ? candidate.urls : []
+  const urls = withoutGeneratedLinkedIn(candidate.urls)
   const match = urls.find((item) => {
     const name = normalizeEmailBody(item?.urlName)
     const address = normalizeEmailBody(item?.urlAddress)
@@ -502,14 +504,14 @@ const getPairedRecruiters = asyncHandler(async (req, res) => {
   const lim = Number(limit)
   const specialtySlots = requestedSpecialty ? lim : (isGeneral ? 0 : Math.round(lim * 0.7))
   const generalSlots   = lim - specialtySlots
-  const baseFilter = { email: { $nin: [null, ''] }, status: 'active' }
+  const baseFilter = { email: { $nin: [null, ''] }, emailStatus: { $ne: 'invalid' }, status: 'active' }
 
   const [specialtyRaw, generalRaw] = await Promise.all([
     specialtySlots > 0
-      ? Recruiter.find({ ...baseFilter, specialty: { $in: specialties } }).sort({ score: -1 }).limit(specialtySlots * 2).lean()
+      ? Recruiter.find({ ...baseFilter, specialty: { $in: specialties } }).sort({ score: -1, lastSeenAt: -1 }).limit(specialtySlots * 2).lean()
       : Promise.resolve([]),
     generalSlots > 0
-      ? Recruiter.find({ ...baseFilter, specialty: 'general' }).sort({ score: -1 }).limit(generalSlots * 2).lean()
+      ? Recruiter.find({ ...baseFilter, specialty: 'general' }).sort({ score: -1, lastSeenAt: -1 }).limit(generalSlots * 2).lean()
       : Promise.resolve([]),
   ])
 
@@ -542,7 +544,7 @@ const pairRecruiterCompanies = asyncHandler(async (req, res) => {
 // ── GET /recruiter/all ───────────────────────────────────────────────────────
 const getAllRecruiters = asyncHandler(async (req, res) => {
   const { specialty, limit = 50, skip = 0 } = req.query
-  const filter = { status: 'active' }
+  const filter = { status: 'active', emailStatus: { $ne: 'invalid' } }
   if (specialty) filter.specialty = specialty
 
   const [recruiters, total] = await Promise.all([
@@ -636,6 +638,11 @@ const sendEmail = asyncHandler(async (req, res) => {
       draftRecipientEmail: candidateEmail,
       alreadySent: true,
     })
+  }
+
+  // Check the address again right before charging for it.
+  if (await checkRecruiterEmail(recruiterEmail) === 'invalid') {
+    return res.status(400).json({ message: "This recruiter's email no longer works. No draft was sent and no tokens were charged." })
   }
 
   const draftMailer = getDraftMailer()
