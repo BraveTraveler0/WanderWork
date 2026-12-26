@@ -12,6 +12,7 @@ const { runRecruiterApifyPipeline } = require('./services/apifyRecruiterService'
 const { sendWeeklyTokenEmails } = require('./services/weeklyTokenService');
 const { sendOperationalAlert } = require('./utils/operationalAlert');
 const { claimPeriod, releasePeriodClaim } = require('./utils/schedulerClaim');
+const { weekKey } = require('./utils/recruiterSearches');
 
 let isRunning = false;
 let lastSyncTime = null;
@@ -139,12 +140,8 @@ ${'='.repeat(60)}`);
 
 let isRecruiterApifyRunning = false;
 
-function recruiterApifyMonthKey(now = new Date()) {
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-}
-
 /**
- * Monthly recruiter pull straight from the Apify actor task (replaces the n8n relay).
+ * Weekly recruiter searches on Apify (replaces the n8n relay).
  */
 async function runRecruiterApifySync() {
   if (isRecruiterApifyRunning) {
@@ -154,31 +151,35 @@ async function runRecruiterApifySync() {
 
   isRecruiterApifyRunning = true;
   const startTime = new Date();
-  // Both production services run this cron. Claiming the month prevents a duplicate,
-  // real-money Apify run against the same recruiter task.
-  const monthKey = recruiterApifyMonthKey();
+  // Both production services run this cron. Claiming the week prevents a duplicate,
+  // real-money Apify run.
+  const periodKey = weekKey();
 
   try {
-    const claimed = await claimPeriod('recruiter_apify_sync', monthKey);
+    const claimed = await claimPeriod('recruiter_apify_sync', periodKey);
     if (!claimed) {
-      console.log('⏭️  Recruiter Apify sync already claimed for this month by another instance, skipping...');
+      console.log('⏭️  Recruiter Apify sync already claimed for this week by another instance, skipping...');
       return;
     }
 
     console.log(`\n${'='.repeat(60)}`);
-    console.log(`📅 Monthly Recruiter Apify Sync - ${startTime.toISOString()}`);
+    console.log(`📅 Weekly Recruiter Apify Sync - ${startTime.toISOString()}`);
     console.log(`${'='.repeat(60)}`);
 
     const result = await runRecruiterApifyPipeline();
+    if (result.problems.length) {
+      await sendOperationalAlert('recruiter-apify-partial', 'Some weekly recruiter searches failed',
+        `The other searches were imported.\n\n${result.problems.join('\n')}`);
+    }
     console.log(`✅ Recruiter Apify sync completed in ${Math.round((new Date() - startTime) / 1000)}s`, result);
   } catch (error) {
     console.error(`❌ Recruiter Apify sync failed: ${error.message}`);
-    // Let a manual retry (or next month) try again rather than permanently marking
-    // this month done on a failed attempt.
-    await releasePeriodClaim('recruiter_apify_sync', monthKey).catch(() => {});
+    // Let a manual retry try again rather than permanently marking
+    // this week done on a failed attempt.
+    await releasePeriodClaim('recruiter_apify_sync', periodKey).catch(() => {});
     await sendOperationalAlert(
       'recruiter-apify-sync',
-      'Monthly recruiter import failed',
+      'Weekly recruiter import failed',
       error.stack || error.message
     );
   } finally {
@@ -200,7 +201,7 @@ function isElevenAmEastern() {
 function initScheduledSync() {
   console.log('\n🕐 Initializing maintenance schedules...');
   console.log('   Legacy hourly Airtable import: disabled');
-  console.log('   Recruiter Apify import: monthly (first day at 06:00 UTC)');
+  console.log('   Recruiter Apify import: weekly (Mondays at 06:00 UTC)');
 
 
   // Run daily dedup at 2:30 AM server time
@@ -219,10 +220,10 @@ function initScheduledSync() {
     sendWeeklyTokenEmails().catch((e) => console.error('[WeeklyToken] Cron failed:', e.message));
   });
 
-  // Monthly recruiter pull from Apify — first day of the month at 6:00 AM UTC.
-  const recruiterApifyTask = cron.schedule('0 6 1 * *', () => {
+  // Weekly recruiter searches on Apify: Mondays at 6:00 AM UTC.
+  const recruiterApifyTask = cron.schedule('0 6 * * 1', () => {
     runRecruiterApifySync();
-  });
+  }, { timezone: 'Etc/UTC' });
 
 console.log('✅ Maintenance schedules initialized\n');
 
@@ -238,7 +239,7 @@ function getSyncStatus() {
     lastSyncTime,
     lastSyncStatus,
     airtableScheduledSync: 'disabled',
-    recruiterApifySchedule: '0 6 1 * *',
+    recruiterApifySchedule: '0 6 * * 1',
   };
 }
 
