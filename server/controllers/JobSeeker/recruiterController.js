@@ -13,7 +13,8 @@ const {
 const { getRecruiterContactsMaxOverride } = require('../../config/recruiterContactsOverrides')
 const { easternDaysElapsed } = require('../../utils/easternDayReset')
 const { withoutGeneratedLinkedIn } = require('../../utils/linkedinUrl')
-const { checkRecruiterEmail } = require('../../utils/recruiterEmailCheck')
+const { checkRecruiterEmail, cleanEmail } = require('../../utils/recruiterEmailCheck')
+const { SHOWABLE_EMAIL, needsMailboxCheck, verifyMailbox, saveUpdate } = require('../../utils/mailboxCheck')
 
 // ── Daily recruiter contact limits ───────────────────────────────────────────
 // Refills at midnight US Eastern (see utils/easternDayReset), not N*24h after the
@@ -504,7 +505,7 @@ const getPairedRecruiters = asyncHandler(async (req, res) => {
   const lim = Number(limit)
   const specialtySlots = requestedSpecialty ? lim : (isGeneral ? 0 : Math.round(lim * 0.7))
   const generalSlots   = lim - specialtySlots
-  const baseFilter = { email: { $nin: [null, ''] }, emailStatus: { $ne: 'invalid' }, status: 'active' }
+  const baseFilter = { email: { $nin: [null, ''] }, ...SHOWABLE_EMAIL, status: 'active' }
 
   const [specialtyRaw, generalRaw] = await Promise.all([
     specialtySlots > 0
@@ -544,7 +545,7 @@ const pairRecruiterCompanies = asyncHandler(async (req, res) => {
 // ── GET /recruiter/all ───────────────────────────────────────────────────────
 const getAllRecruiters = asyncHandler(async (req, res) => {
   const { specialty, limit = 50, skip = 0 } = req.query
-  const filter = { status: 'active', emailStatus: { $ne: 'invalid' } }
+  const filter = { status: 'active', ...SHOWABLE_EMAIL }
   if (specialty) filter.specialty = specialty
 
   const [recruiters, total] = await Promise.all([
@@ -641,7 +642,15 @@ const sendEmail = asyncHandler(async (req, res) => {
   }
 
   // Check the address again right before charging for it.
-  if (await checkRecruiterEmail(recruiterEmail) === 'invalid') {
+  let emailDead = ['invalid', 'reported'].includes(recruiter.mailboxStatus) ||
+    await checkRecruiterEmail(recruiterEmail) === 'invalid'
+  if (!emailDead && needsMailboxCheck(recruiter)) {
+    // If the service has a problem there is no status, and the draft goes ahead.
+    const { status } = await verifyMailbox(recruiterEmail)
+    if (status) await Recruiter.updateOne({ _id: recruiter._id }, saveUpdate(status, Date.now()))
+    emailDead = status === 'invalid'
+  }
+  if (emailDead) {
     return res.status(400).json({ message: "This recruiter's email no longer works. No draft was sent and no tokens were charged." })
   }
 
@@ -780,7 +789,59 @@ const sendEmail = asyncHandler(async (req, res) => {
   res.json({ contact, tokensRemaining, contactsRemaining, draftRecipientEmail: candidateEmail })
 })
 
+// ── POST /recruiter/report-email ─────────────────────────────────────────────
+// The candidate says a recruiter's email did not work. Refunds the draft (up to a
+// monthly cap) and hides the recruiter. Body: { candidateId, recruiterId }
+const REPORT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
+const MAX_REFUNDS_PER_WINDOW = 5
+const REPORTS_TO_HIDE_CONFIRMED = 2
+
+const reportEmail = asyncHandler(async (req, res) => {
+  const { candidateId, recruiterId } = req.body
+  if (!mongoose.isValidObjectId(candidateId) || !mongoose.isValidObjectId(recruiterId)) {
+    return res.status(400).json({ message: 'candidateId and recruiterId required' })
+  }
+  const candidate = await requireCandidateOwner(req, candidateId, 'email tokenBalance')
+  const since = new Date(Date.now() - REPORT_WINDOW_MS)
+
+  // deliveryEmail is only ever set by sendEmail, so it proves a real, paid draft.
+  // Matching on reportedAt makes a double click count once.
+  const contact = await RecruiterContact.findOneAndUpdate(
+    { candidateId, recruiterId, status: 'draft_sent', deliveryEmail: { $nin: [null, ''] }, reportedAt: null },
+    { $set: { reportedAt: new Date() } },
+    { new: false }
+  ).lean()
+  if (!contact) return res.status(400).json({ message: 'This draft was already reported or cannot be reported.' })
+
+  const recentRefunds = await RecruiterContact.countDocuments({ candidateId, refundedAt: { $gte: since } })
+  const refunded = contact.sentAt >= since && recentRefunds < MAX_REFUNDS_PER_WINDOW
+  let tokensRemaining = candidate.tokenBalance ?? 0
+  if (refunded) {
+    await RecruiterContact.updateOne({ _id: contact._id }, { $set: { refundedAt: new Date() } })
+    const updated = await CandidateModel.findByIdAndUpdate(
+      candidateId,
+      { $inc: { tokenBalance: RECRUITER_EMAIL_COST, tokensUsed: -RECRUITER_EMAIL_COST } },
+      { new: true }
+    ).lean()
+    tokensRemaining = updated?.tokenBalance ?? tokensRemaining
+  }
+
+  // Hide the recruiter, unless the mailbox was confirmed: then it takes two people.
+  const recruiter = await Recruiter.findById(recruiterId).lean()
+  if (recruiter && cleanEmail(getRecruiterEmail(recruiter)) === cleanEmail(contact.recruiterEmail)) {
+    const reports = (recruiter.emailReports || 0) + 1
+    const hide = recruiter.mailboxStatus !== 'ok' || reports >= REPORTS_TO_HIDE_CONFIRMED
+    await Recruiter.updateOne(
+      { _id: recruiterId },
+      { $inc: { emailReports: 1 }, ...(hide && recruiter.mailboxStatus !== 'invalid' ? { $set: { mailboxStatus: 'reported' } } : {}) }
+    )
+  }
+
+  res.json({ refunded, tokensRemaining })
+})
+
 module.exports = {
+  reportEmail,
   getPairedRecruiters,
   getAllRecruiters,
   recordContact,

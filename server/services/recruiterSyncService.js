@@ -3,7 +3,7 @@
  * Airtable remains supported, but n8n can post normalized recruiter leads here directly.
  */
 const Recruiter = require('../models/JobSeeker/jobSeeker.Recruiter')
-const { scrubRecruiterEmails } = require('../utils/recruiterEmailCheck')
+const { runRecruiterEmailChecks } = require('../utils/mailboxCheck')
 const RecruiterContact = require('../models/JobSeeker/jobSeeker.RecruiterContact')
 const RecruiterJobPairing = require('../models/JobSeeker/jobSeeker.RecruiterJobPairing')
 
@@ -384,13 +384,6 @@ function transformRecord(record) {
   }, { source: 'airtable' })
 }
 
-// Check freshly imported addresses before anyone can be shown them.
-async function scrubAfterImport() {
-  await scrubRecruiterEmails({ Recruiter })
-    .then((r) => console.log('[RecruiterEmailCheck]', r))
-    .catch((e) => console.warn('[RecruiterEmailCheck] failed:', e.message))
-}
-
 async function syncRecruiters() {
   console.log('[RecruiterSync] Fetching from Airtable…')
   const records = await fetchAllRecruiters()
@@ -411,7 +404,7 @@ async function syncRecruiters() {
     }
   }
 
-  await scrubAfterImport()
+  await runRecruiterEmailChecks(Recruiter)
   console.log(`[RecruiterSync] Done — upserted: ${upserted}, skipped: ${skipped}`)
   return { upserted, skipped, total: records.length }
 }
@@ -438,7 +431,7 @@ async function upsertRecruiters(records) {
       skipped++
     }
   }
-  await scrubAfterImport()
+  await runRecruiterEmailChecks(Recruiter)
   console.log(`[upsertRecruiters] Done — upserted: ${upserted}, skipped: ${skipped}`)
   return { upserted, skipped, duplicatesRemoved, total: records.length }
 }

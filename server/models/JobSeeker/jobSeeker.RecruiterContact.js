@@ -18,6 +18,10 @@ const recruiterContactSchema = new mongoose.Schema({
   deliveryEmail: { type: String },
   sentAt:    { type: Date },
   tokensUsed: { type: Number, default: 0 },
+
+  // Set when the candidate says the recruiter's email did not work.
+  reportedAt: { type: Date },
+  refundedAt: { type: Date },
 }, {
   collection: 'jobseeker.recruitercontacts',
   timestamps: true,

@@ -71,7 +71,7 @@ async function scrubRecruiterEmails({ Recruiter, resolver = dns, now = Date.now(
       const recruiter = recruiters[next++]
       const email = cleanEmail(recruiter.email)
       const status = !SYNTAX.test(email) || NO_REPLY.test(email) ? 'invalid' : await checkOnce(email.split('@')[1])
-      results.push({ _id: recruiter._id, rawEmail: recruiter.email, email, status })
+      results.push({ _id: recruiter._id, rawEmail: recruiter.email, email, status, changed: Boolean(recruiter.emailChecked) && recruiter.emailChecked !== email })
     }
   }))
 
@@ -87,11 +87,15 @@ async function scrubRecruiterEmails({ Recruiter, resolver = dns, now = Date.now(
   const writes = results.filter((r) => r.status !== 'unknown').map((r) => ({
     updateOne: {
       filter: { _id: r._id, email: r.rawEmail },
-      update: { $set: { emailStatus: r.status, emailChecked: r.email, emailCheckedAt: new Date(now) } },
+      update: {
+        $set: { emailStatus: r.status, emailChecked: r.email, emailCheckedAt: new Date(now) },
+        // A new address starts fresh: old mailbox results were about the old one.
+        ...(r.changed ? { $unset: { mailboxStatus: 1, mailboxCheckedAt: 1, emailReports: 1 } } : {}),
+      },
     },
   }))
   if (writes.length) await Recruiter.bulkWrite(writes, { ordered: false })
   return { ...summary, saved: true }
 }
 
-module.exports = { checkRecruiterEmail, needsCheck, scrubRecruiterEmails }
+module.exports = { cleanEmail, checkRecruiterEmail, needsCheck, scrubRecruiterEmails }

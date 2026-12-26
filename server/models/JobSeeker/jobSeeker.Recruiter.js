@@ -12,6 +12,10 @@ const recruiterSchema = new mongoose.Schema({
   emailStatus: { type: String, enum: ['valid', 'invalid'] },
   emailChecked: { type: String },
   emailCheckedAt: { type: Date },
+  // Whether this person's own mailbox works (utils/mailboxCheck, or user reports).
+  mailboxStatus: { type: String, enum: ['ok', 'catch_all', 'unknown', 'invalid', 'reported'] },
+  mailboxCheckedAt: { type: Date },
+  emailReports: { type: Number },
   personalEmail: { type: String },
   mobileNumber: { type: String },
   linkedinUrl: { type: String },
