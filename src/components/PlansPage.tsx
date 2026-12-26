@@ -80,7 +80,7 @@ function PaymentModal({ planKey, onClose, onStripe, onPayPal, paypal }: {
         </h3>
         <p style={{ fontSize: 13, color: '#888', marginBottom: 24 }}>Select how you'd like to complete your purchase.</p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {options.map((opt) => (
+          {options.filter((opt) => opt.available).map((opt) => (
             <button
               key={opt.key}
               onClick={opt.available ? opt.onClick : undefined}

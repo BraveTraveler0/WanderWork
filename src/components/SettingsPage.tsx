@@ -2,7 +2,7 @@ import { ArrowLeft, Check, CreditCard, Eye, Files, Upload, WalletCards, X } from
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { changePassword, updateUser } from '../api/users'
 import { updateJobSeeker, uploadCandidateCoverLetter, uploadCandidateResume, type JobSeekerData } from '../api/jobseeker'
-import { createCheckoutSession, openCustomerPortal, type Plan as StripePlan } from '../api/stripe'
+import { createCheckoutSession, openCustomerPortal, type Plan as StripePlan, getPayPalStatus } from '../api/stripe'
 import { getExtensionKey, regenerateExtensionKey } from '../api/extension'
 
 function renderMarkdown(text: string) {
@@ -115,10 +115,14 @@ const SettingsPage = ({ onBack, currentPage, onPageChange, data, onCandidateUpda
   const accountEmail = candidate?.email || profile.email
 
   const [userId] = useState(() => localStorage.getItem('wanderworkUserId') || '')
-  const [paymentProvider, setPaymentProvider] = useState<'stripe' | 'paypal'>(() => {
+  const [savedProvider, setPaymentProvider] = useState<'stripe' | 'paypal'>(() => {
     const saved = localStorage.getItem('wanderworkPaymentProvider')
     return saved === 'paypal' ? 'paypal' : 'stripe'
   })
+  // PayPal is only offered once the server says it works.
+  const [paypalReady, setPaypalReady] = useState(false)
+  useEffect(() => { getPayPalStatus().then((s) => setPaypalReady(s.tokens || s.pro || s.premium)) }, [])
+  const paymentProvider = paypalReady ? savedProvider : 'stripe'
   const [passwordForm, setPasswordForm] = useState({ current: '', next: '', confirm: '' })
   const [passwordStatus, setPasswordStatus] = useState<{ type: 'success' | 'error', message: string } | null>(null)
   const [notifications, setNotifications] = useState<{ jobAlerts: boolean; weeklyDigest: boolean }>(() => {
@@ -834,6 +838,7 @@ const SettingsPage = ({ onBack, currentPage, onPageChange, data, onCandidateUpda
                         {paymentProvider === 'stripe' && <Check size={18} />}
                       </button>
 
+                      {paypalReady && (
                       <button
                         type="button"
                         onClick={() => handlePaymentProviderChange('paypal')}
@@ -853,6 +858,7 @@ const SettingsPage = ({ onBack, currentPage, onPageChange, data, onCandidateUpda
                         </span>
                         {paymentProvider === 'paypal' && <Check size={18} />}
                       </button>
+                      )}
                     </div>
                   </div>
 
