@@ -39,6 +39,11 @@ describe('recruiter email check', () => {
     expect(await scrubRecruiterEmails({ Recruiter: model, resolver })).toMatchObject({ valid: 1, invalid: 1, unknown: 1, saved: true })
     expect(model.writes.map((w) => [w.updateOne.filter._id, w.updateOne.update.$set.emailStatus])).toEqual([[1, 'valid'], [2, 'invalid']])
   })
+  it('clears old mailbox results when the address changed', async () => {
+    const model = fakeModel([{ _id: 1, email: 'new@good.com', emailChecked: 'old@good.com' }, { _id: 2, email: 'a@good.com', emailChecked: 'a@good.com' }])
+    await scrubRecruiterEmails({ Recruiter: model, resolver })
+    expect(model.writes.map((w) => Boolean(w.updateOne.update.$unset))).toEqual([true, false])
+  })
   it('saves nothing when most of a batch fails', async () => {
     const model = fakeModel(Array.from({ length: 25 }, (_, i) => ({ _id: i, email: `a@gone${i}.com` })))
     expect((await scrubRecruiterEmails({ Recruiter: model, resolver })).saved).toBe(false)
